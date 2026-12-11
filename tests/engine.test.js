@@ -1,0 +1,66 @@
+// Pruebas del motor: simulan el paso del tiempo. Ejecutar: node tests/engine.test.js
+const assert = require('assert'); const E = require('../engine.js');
+const H = E.H, at = (y, mo, d, h = 0, mi = 0) => new Date(y, mo - 1, d, h, mi).getTime();
+let n = 0; const t = (name, fn) => { fn(); n++; console.log('ok -', name); };
+
+// Lunes 7-dic-2026 es lunes? (comprobación)
+assert.strictEqual(E.dayIdx(at(2026, 12, 7)), 0);
+
+t('ayuno 12 h lunes 20:00 -> ventana de comida -> martes 20:00 ayuno de 24 h', () => {
+  const d = E.defaultData(at(2026, 12, 7, 19)); const mon = at(2026, 12, 7, 20);
+  E.startFirst(d, mon, mon); assert.strictEqual(d.cur.hours, 12);
+  let s = E.status(d, mon + 6 * H); assert.ok(!s.overdue && Math.abs(s.progress - .5) < 1e-9);
+  assert.strictEqual(E.tick(d, mon + 12 * H + 1).map(e => e.type).join(), 'end'); // pasó la hora de término
+  s = E.status(d, mon + 12 * H + 90 * 60000); assert.ok(s.overdue && s.overMs === 90 * 60000);
+  const r = E.finishFast(d, mon + 12 * H, mon + 13 * H); assert.ok(r.completed);
+  assert.strictEqual(d.cur.phase, 'eating'); assert.strictEqual(d.cur.nextStartTs, at(2026, 12, 8, 20));
+  assert.strictEqual(E.tick(d, at(2026, 12, 8, 19, 59)).length, 0);
+  assert.strictEqual(E.tick(d, at(2026, 12, 8, 20, 0)).map(e => e.type).join(), 'start');
+  assert.strictEqual(d.cur.phase, 'fasting'); assert.strictEqual(d.cur.hours, 24);
+});
+t('terminar tarde con hora editada: el próximo ayuno sigue a la hora fija del plan', () => {
+  const d = E.defaultData(0); const mon = at(2026, 12, 7, 20); E.startFirst(d, mon, mon);
+  const now = at(2026, 12, 8, 12); // se olvidó confirmar; en realidad terminó a las 10:30
+  assert.ok(E.finishFast(d, at(2026, 12, 8, 10, 30), now).ok);
+  assert.strictEqual(d.cur.nextStartTs, at(2026, 12, 8, 20)); assert.ok(!d.history[0].completed === false);
+});
+t('terminar antes del plan = no completado; no se puede terminar antes del inicio ni en el futuro', () => {
+  const d = E.defaultData(0); const mon = at(2026, 12, 7, 20); E.startFirst(d, mon, mon);
+  assert.ok(E.finishFast(d, mon - 1, mon + H).error); assert.ok(E.finishFast(d, mon + 5 * H, mon + H).error);
+  assert.ok(!E.finishFast(d, mon + 11 * H, mon + 12 * H).completed);
+});
+t('ayuno de 24 h que termina justo al inicio del siguiente día: el siguiente empieza al terminar', () => {
+  const d = E.defaultData(0); const tue = at(2026, 12, 8, 20); E.startFirst(d, tue, tue); assert.strictEqual(d.cur.hours, 24);
+  E.finishFast(d, tue + 25 * H, tue + 25 * H); // se pasó 1 h
+  assert.strictEqual(d.cur.phase, 'fasting'); assert.strictEqual(d.cur.startTs, tue + 25 * H); assert.strictEqual(d.cur.hours, 12);
+});
+t('semana completa al 100% da 1 premio y se canjea sin repetir', () => {
+  const d = E.defaultData(0); d.plan.days.forEach(x => x.hours = 12); // meta 84 h
+  let ts = at(2026, 12, 7, 20); E.startFirst(d, ts, ts); let credited = false;
+  for (let i = 0; i < 7; i++) { const start = d.cur.startTs; const r = E.finishFast(d, start + 12 * H, start + 12 * H); credited = r.credited || credited; E.tick(d, start + 24 * H); }
+  assert.ok(credited || d.prizes.credited.length === 1); assert.strictEqual(E.prizesAvailable(d), 1);
+  const lib = { premios: [{ id: 'a', categoria: 'ia', titulo: 'A', texto: 'x' }, { id: 'b', categoria: 'ia', titulo: 'B', texto: 'y' }] };
+  assert.ok(E.redeem(d, lib, 'ia', 1).ok); assert.ok(E.redeem(d, lib, 'ia', 2).error); // sin premios disponibles
+});
+t('desbloqueo en cadena 36 h y 48 h', () => {
+  const d = E.defaultData(0); assert.strictEqual(E.unlocks(d).maxHours, 24);
+  d.history.push({ plannedH: 24, completed: false }); assert.strictEqual(E.unlocks(d).maxHours, 24);
+  d.history.push({ plannedH: 24, completed: true }); assert.strictEqual(E.unlocks(d).maxHours, 36);
+  d.history.push({ plannedH: 36, completed: true }); assert.strictEqual(E.unlocks(d).maxHours, 48);
+});
+t('fin automático y IMC', () => {
+  assert.deepStrictEqual(E.finCalc({ h: 20, m: 0, hours: 12 }), { h: 8, m: 0, dia: 1 });
+  assert.deepStrictEqual(E.finCalc({ h: 8, m: 30, hours: 4 }), { h: 12, m: 30, dia: 0 });
+  assert.strictEqual(E.finCalc({ h: 20, m: 0, hours: 48 }).dia, 2);
+  const d = E.defaultData(0); d.profile.alturaCm = 170; E.addWeight(d, { ts: 1, peso: 80, cintura: 90, cadera: 100 }); assert.strictEqual(d.weights[0].imc, 27.7);
+});
+t('migración de respaldo', () => {
+  assert.throws(() => E.migrate({ v: 99 }, 0)); assert.throws(() => E.migrate({}, 0));
+  const o = E.migrate({ v: 1, profile: { alturaCm: 170 } }, 0); assert.strictEqual(o.profile.alturaCm, 170); assert.strictEqual(o.plan.days.length, 7);
+});
+t('avisos no se repiten ni se disparan si pasaron más de 6 h', () => {
+  const d = E.defaultData(0); const mon = at(2026, 12, 7, 20); E.startFirst(d, mon, mon);
+  assert.strictEqual(E.tick(d, mon + 13 * H).length, 1); assert.strictEqual(E.tick(d, mon + 14 * H).length, 0);
+  const d2 = E.defaultData(0); E.startFirst(d2, mon, mon); assert.strictEqual(E.tick(d2, mon + 40 * H).length, 0);
+});
+console.log(n + ' pruebas OK');

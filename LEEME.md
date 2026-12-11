@@ -1,0 +1,34 @@
+# AyuNova 🌙
+
+App de ayuno intermitente (PWA instalable). Tus datos (ayunos, peso, premios) se guardan **solo en tu teléfono**. Lo único que se descarga de internet es la lista de premios (`premios.json`).
+
+> Aviso de salud: el ayuno no es para todas las personas. Consulta a tu médico antes de ayunar, sobre todo si tomas medicamentos, tienes alguna condición de salud, estás embarazada o en lactancia.
+
+## Instalar
+1. Abre la dirección de la app en el navegador del teléfono (Chrome en Android, Safari en iPhone).
+2. Android: menú ⋮ → «Instalar app». iPhone: botón Compartir → «Agregar a pantalla de inicio».
+
+## Avisos con la app cerrada
+Los avisos (mensaje y/o sonido) funcionan con la app abierta. Con la app cerrada se intenta usar avisos del sistema, pero es "mejor esfuerzo": en **iPhone puede no funcionar**, así que conviene dejar la app abierta. Activa o desactiva mensaje y sonido en **Datos**.
+
+## Respaldo
+En **Datos → Exportar respaldo** se descarga un archivo `.json` (envíalo a tu correo o nube). Para recuperar: **Datos → Restaurar**. La app avisa si pasan 6 días sin respaldo. El sonido propio no va en el respaldo.
+Las actualizaciones de la app y de los premios **no borran** tus datos (viven en el teléfono; el formato lleva número de versión y migraciones).
+
+## Cómo agregar premios cada mes
+Edita `premios.json` en GitHub (lápiz ✏) y agrega objetos **al final** de la lista `premios`:
+```json
+{ "id": "claude-004", "categoria": "claude", "fecha": "2027-01-05", "titulo": "Título", "texto": "Texto con pasos.\nUsa \\n para saltos de línea." }
+```
+- `id`: único y **nunca cambia** (así los premios nuevos se suman a los ya canjeados, no los reemplazan).
+- `categoria`: `claude`, `ia`, `ejercicio` o `comida` (o crea una nueva en `categorias`).
+- `"ejemplo": true` marca contenido sin verificar (se muestra una etiqueta).
+- Actualiza `actualizado` y, si quieres, agrega `frases` y `datos` (mini textos educativos).
+- Al abrir la app descarga la lista nueva; sin internet usa la última copia guardada.
+Si cambias archivos de la app (no `premios.json`), sube también el número `VERSION` en `sw.js` para que los teléfonos se actualicen.
+
+## Archivos
+`index.html`, `styles.css`, `app.js` (pantallas), `engine.js` (lógica), `sw.js` (funciona sin internet), `manifest.webmanifest`, íconos, `premios.json`. Pruebas de la lógica: `node tests/engine.test.js`.
+
+## Fuentes de las etapas del ayuno (aproximadas)
+Healthline, «What Are the Different Stages of Fasting?» (https://www.healthline.com/nutrition/stages-of-fasting) y Mindbodygreen, «Stages of fasting». Los tiempos varían según la persona.
