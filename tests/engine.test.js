@@ -78,6 +78,13 @@ t('editar un registro de peso recalcula IMC y orden', () => {
   const id = d.weights[1].id; assert.ok(E.editWeight(d, id, { ts: 1, peso: 85, cintura: 95, cadera: null }).ok);
   assert.strictEqual(d.weights[0].peso, 85); assert.strictEqual(d.weights[0].imc, 29.4); assert.ok(E.editWeight(d, 'nada', { ts: 1, peso: 1 }).error);
 });
+t('registro solo con cintura (sin peso) se guarda y sobrevive a migrate', () => {
+  const d = E.defaultData(0); d.profile.alturaCm = 170; E.addWeight(d, { ts: 5, peso: null, cintura: 91, cadera: null });
+  assert.strictEqual(d.weights[0].peso, null); assert.strictEqual(d.weights[0].imc, null);
+  const m = E.migrate(JSON.parse(JSON.stringify(d)), 0); assert.strictEqual(m.weights.length, 1); assert.strictEqual(m.weights[0].cintura, 91); assert.strictEqual(m.weights[0].peso, null);
+  assert.ok(E.editWeight(m, m.weights[0].id, { ts: 5, peso: 80, cintura: 91, cadera: null }).ok); assert.strictEqual(m.weights[0].imc, 27.7);
+  assert.strictEqual(E.migrate({ v: 1, weights: [{ ts: 1 }] }, 0).weights.length, 0);
+});
 t('inicio a futuro queda programado y arranca solo', () => {
   const d = E.defaultData(at(2026, 12, 7, 19)), now = at(2026, 12, 7, 20), fut = at(2027, 1, 1, 20);
   const r = E.startFirst(d, fut, now); assert.ok(r.ok && r.scheduled);

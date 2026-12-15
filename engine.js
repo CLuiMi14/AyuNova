@@ -157,14 +157,14 @@
 
   /* ---------- peso ---------- */
   function addWeight(d, w) {
-    const alt = d.profile.alturaCm, imc = alt ? +(w.peso / Math.pow(alt / 100, 2)).toFixed(1) : null;
-    d.weights.push({ id: 'w' + w.ts + '-' + d.weights.length, ts: w.ts, peso: w.peso, cintura: w.cintura, cadera: w.cadera, imc, alturaCm: alt || null });
+    const alt = d.profile.alturaCm, imc = alt && w.peso != null ? +(w.peso / Math.pow(alt / 100, 2)).toFixed(1) : null;
+    d.weights.push({ id: 'w' + w.ts + '-' + d.weights.length, ts: w.ts, peso: w.peso == null ? null : w.peso, cintura: w.cintura, cadera: w.cadera, imc, alturaCm: alt || null });
     d.weights.sort((a, b) => a.ts - b.ts);
   }
   function editWeight(d, id, w) { // corrige un registro; el IMC se recalcula con la altura actual (o la del registro)
     const x = d.weights.find(r => r.id === id); if (!x) return { error: 'No se encontró el registro.' };
     const alt = d.profile.alturaCm || x.alturaCm;
-    Object.assign(x, { ts: w.ts, peso: w.peso, cintura: w.cintura, cadera: w.cadera, alturaCm: alt || null, imc: alt ? +(w.peso / Math.pow(alt / 100, 2)).toFixed(1) : null });
+    Object.assign(x, { ts: w.ts, peso: w.peso == null ? null : w.peso, cintura: w.cintura, cadera: w.cadera, alturaCm: alt || null, imc: alt && w.peso != null ? +(w.peso / Math.pow(alt / 100, 2)).toFixed(1) : null });
     d.weights.sort((a, b) => a.ts - b.ts); return { ok: true };
   }
 
@@ -199,8 +199,8 @@
     out.cur = cleanCur(raw.cur);
     out.history = keep(arr(raw.history), x => isNum(x.startTs) && isNum(x.endTs) && isNum(x.plannedH) && isNum(x.actualH))
       .map(x => ({ id: str(x.id, 60) || 'f' + x.startTs, startTs: x.startTs, endTs: x.endTs, plannedH: x.plannedH, actualH: x.actualH, completed: x.completed === true }));
-    out.weights = keep(arr(raw.weights), x => isNum(x.ts) && isNum(x.peso))
-      .map((x, i) => ({ id: str(x.id, 60) || 'w' + x.ts + '-' + i, ts: x.ts, peso: x.peso, cintura: numOrNull(x.cintura), cadera: numOrNull(x.cadera), imc: numOrNull(x.imc), alturaCm: numOrNull(x.alturaCm) }))
+    out.weights = keep(arr(raw.weights), x => isNum(x.ts) && (isNum(x.peso) || isNum(x.cintura) || isNum(x.cadera)))
+      .map((x, i) => ({ id: str(x.id, 60) || 'w' + x.ts + '-' + i, ts: x.ts, peso: numOrNull(x.peso), cintura: numOrNull(x.cintura), cadera: numOrNull(x.cadera), imc: numOrNull(x.imc), alturaCm: numOrNull(x.alturaCm) }))
       .sort((a, b) => a.ts - b.ts);
     const pz = raw.prizes || {};
     out.prizes = { credited: arr(pz.credited).filter(k => typeof k === 'string').map(k => k.slice(0, 20)),
