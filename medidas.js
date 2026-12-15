@@ -56,12 +56,13 @@
     try { root.localStorage.setItem(KEY, s); lastRaw = s; return true; } catch (e) { return false; }
   }
 
-  /* ----- mezcla por campo: gana la edición más nueva; empate = se queda lo que ya estaba ----- */
+  /* ----- mezcla por campo: gana la edición más nueva; empate con valores distintos = el más alto ----- */
   function put(st, f, k, cell, conflicts, tieNew) {
     var r = st.reg[f] || (st.reg[f] = {}), cur = r[k];
     if (!cur || cell.t > cur.t) { r[k] = { v: cell.v, t: cell.t }; return; }
-    if (cell.t === cur.t && cell.v !== cur.v) {
-      if (cell.v !== null && cur.v !== null && conflicts) conflicts.push({ f: f, campo: k, quedo: cur.v, otro: cell.v });
+    if (cell.t === cur.t && cell.v !== cur.v && cell.v !== null && cur.v !== null) { // empate con valores distintos: queda el más alto
+      var alto = Math.max(cell.v, cur.v), bajo = Math.min(cell.v, cur.v);
+      cur.v = alto; if (conflicts) conflicts.push({ f: f, campo: k, quedo: alto, otro: bajo });
     }
   }
 

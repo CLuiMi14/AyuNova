@@ -35,11 +35,21 @@ t('volver a anotar tras borrar revive', () => {
   CLM.set('a', '2026-12-01', { peso: 80 }); CLM.borrar('a', '2026-12-01'); CLM.set('a', '2026-12-01', { peso: 81 });
   assert.strictEqual(CLM.lista()[0].peso, 81);
 });
-t('empate con valores distintos se informa y queda el existente', () => {
+t('empate con valores distintos: queda el más alto, sin importar el orden', () => {
   CLM.importar('mirutina', [{ f: '2026-12-01', peso: 84 }], null);
-  const r = CLM.importar('ayunova', [{ f: '2026-12-01', peso: 84.5 }], null);
-  assert.deepStrictEqual(r.conflicts, [{ f: '2026-12-01', campo: 'peso', quedo: 84, otro: 84.5 }]);
-  assert.strictEqual(CLM.lista()[0].peso, 84);
+  let r = CLM.importar('ayunova', [{ f: '2026-12-01', peso: 84.5 }], null);
+  assert.deepStrictEqual(r.conflicts, [{ f: '2026-12-01', campo: 'peso', quedo: 84.5, otro: 84 }]);
+  assert.strictEqual(CLM.lista()[0].peso, 84.5);
+  reset(); CLM.importar('ayunova', [{ f: '2026-12-01', peso: 84.5 }], null); CLM.importar('mirutina', [{ f: '2026-12-01', peso: 84 }], null);
+  assert.strictEqual(CLM.lista()[0].peso, 84.5);
+});
+t('corregir 104 a 103 en una app se mantiene en todas (no vuelve a 104)', () => {
+  CLM.importar('mirutina', [{ f: '2026-12-01', peso: 104 }], null); CLM.importar('ayunova', [{ f: '2026-12-01', peso: 103 }], null);
+  assert.strictEqual(CLM.lista()[0].peso, 104);
+  CLM.set('ayunova', '2026-12-01', { peso: 103 }); // el usuario corrige
+  CLM.importar('mirutina', [{ f: '2026-12-01', peso: 104 }], null); // Mi rutina aún guarda 104 y se abre después
+  CLM.importar('ayunova', [{ f: '2026-12-01', peso: 103 }], null);
+  assert.strictEqual(CLM.lista()[0].peso, 103);
 });
 t('estatura distinta: gana Mi rutina, sin importar el orden', () => {
   CLM.importar('ayunova', [], 173); let r = CLM.importar('mirutina', [], 172); assert.strictEqual(CLM.estatura(), 172); assert.deepStrictEqual(r.est, { quedo: 172, otro: 173 });
