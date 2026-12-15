@@ -1,0 +1,162 @@
+/* medidas.js — Medidas compartidas (peso, cintura, cadera, estatura) entre Mi rutina, AyuNova y Calorías.
+   La misma copia va en las 3 apps. Comparten el origen cluimi14.github.io, por eso comparten localStorage.
+   Clave: cl_medidas_v1 = { v:1, est:{v,t,s}|null, reg:{ 'AAAA-MM-DD': { peso:{v,t}, cint:{v,t}, cad:{v,t} } } }
+   v = valor (null = borrado), t = momento de la edición (manda el más nuevo por campo). Un registro por fecha.
+   Si algo falla (almacenamiento bloqueado, versión futura), las funciones no hacen nada y cada app sigue sola. */
+(function (root) {
+  'use strict';
+  var KEY = 'cl_medidas_v1', KEY_APPS = 'cl_medidas_v1_apps', VERSION = 1;
+  var FIELDS = ['peso', 'cint', 'cad'];
+  var RANGE = { peso: [20, 400], cint: [30, 250], cad: [30, 250], est: [100, 230] };
+  var RE_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+  function isNum(x) { return typeof x === 'number' && isFinite(x); }
+  function round2(x) { return Math.round(x * 100) / 100; }
+  function okVal(k, v) { return v === null ? k !== 'est' : (isNum(v) && v >= RANGE[k][0] && v <= RANGE[k][1]); }
+  function validDate(f) {
+    if (typeof f !== 'string' || !RE_DATE.test(f)) return false;
+    var d = new Date(f + 'T12:00:00Z'); return !isNaN(d.getTime()) && d.toISOString().slice(0, 10) === f;
+  }
+  function noonOf(f) { return Math.min(Date.parse(f + 'T12:00:00Z'), Date.now()); } // t de un registro importado: su fecha (nunca futuro)
+  function empty() { return { v: VERSION, est: null, reg: {} }; }
+
+  function clean(raw) {
+    if (!raw || typeof raw !== 'object') return empty();
+    if (raw.v > VERSION) return null; // la escribió una versión más nueva: no tocar
+    var o = empty();
+    if (raw.est && isNum(raw.est.t) && okVal('est', raw.est.v) && raw.est.v !== null) o.est = { v: raw.est.v, t: raw.est.t, s: String(raw.est.s || '').slice(0, 20) };
+    var reg = raw.reg && typeof raw.reg === 'object' ? raw.reg : {};
+    Object.keys(reg).forEach(function (f) {
+      if (!validDate(f) || !reg[f] || typeof reg[f] !== 'object') return;
+      var n = {};
+      FIELDS.forEach(function (k) { var c = reg[f][k]; if (c && isNum(c.t) && okVal(k, c.v)) n[k] = { v: c.v, t: c.t }; });
+      if (Object.keys(n).length) o.reg[f] = n;
+    });
+    return o;
+  }
+
+  /* ----- almacenamiento ----- */
+  var lastRaw = null;
+  function rawGet() { try { return root.localStorage.getItem(KEY); } catch (e) { return undefined; } }
+  function load() {
+    var raw = rawGet();
+    if (raw === undefined) return null; // sin almacenamiento
+    lastRaw = raw;
+    if (!raw) return empty();
+    var j;
+    try { j = JSON.parse(raw); } catch (e) {
+      try { root.localStorage.setItem(KEY + '_danado', raw); } catch (e2) { return null; } // si no se pudo copiar, no pisar
+      return empty();
+    }
+    return clean(j);
+  }
+  function save(st) {
+    var s = JSON.stringify(st);
+    if (s === lastRaw) return true;
+    try { root.localStorage.setItem(KEY, s); lastRaw = s; return true; } catch (e) { return false; }
+  }
+
+  /* ----- mezcla por campo: gana la edición más nueva; empate con valores distintos = el más alto ----- */
+  function put(st, f, k, cell, conflicts, tieNew) {
+    var r = st.reg[f] || (st.reg[f] = {}), cur = r[k];
+    if (!cur || cell.t > cur.t) { r[k] = { v: cell.v, t: cell.t }; return; }
+    if (cell.t === cur.t && cell.v !== cur.v && cell.v !== null && cur.v !== null) { // empate con valores distintos: queda el más alto
+      var alto = Math.max(cell.v, cur.v), bajo = Math.min(cell.v, cur.v);
+      cur.v = alto; if (conflicts) conflicts.push({ f: f, campo: k, quedo: alto, otro: bajo });
+    }
+  }
+
+  var CLM = {
+    KEY: KEY, RANGE: RANGE,
+    /* ¿Se puede usar? */
+    available: function () { return load() !== null; },
+
+    /* Importa el historial propio de una app (valores simples, sin hora de edición). Devuelve los empates con valores distintos. */
+    importar: function (app, recs, estCm) {
+      var st = load(); if (!st) return null;
+      var conflicts = [], estConf = null;
+      (recs || []).forEach(function (x) {
+        if (!x || !validDate(x.f)) return;
+        FIELDS.forEach(function (k) {
+          var v = x[k]; if (v === undefined || v === null || !isNum(v)) return; v = round2(v);
+          if (!okVal(k, v)) return;
+          put(st, x.f, k, { v: v, t: noonOf(x.f) }, conflicts);
+        });
+      });
+      if (isNum(estCm) && okVal('est', estCm)) {
+        if (!st.est) st.est = { v: estCm, t: 0, s: app };
+        else if (st.est.t === 0 && st.est.v !== estCm) {
+          if (app === 'mirutina') { estConf = { quedo: estCm, otro: st.est.v }; st.est = { v: estCm, t: 0, s: app }; }
+          else estConf = { quedo: st.est.v, otro: estCm };
+        }
+      }
+      st = clean(st); save(st);
+      return { conflicts: conflicts, est: estConf };
+    },
+
+    /* Guarda campos de una fecha con la hora de ahora. undefined = no tocar, null = borrar. */
+    set: function (app, f, campos) {
+      if (!validDate(f)) return false;
+      var st = load(); if (!st) return false;
+      var t = Date.now(), any = false;
+      FIELDS.forEach(function (k) {
+        var v = campos ? campos[k] : undefined;
+        if (v === undefined) return;
+        if (v !== null) { v = isNum(v) ? round2(v) : NaN; if (!okVal(k, v)) return; }
+        var r = st.reg[f] || (st.reg[f] = {}), cur = r[k];
+        r[k] = { v: v, t: cur && cur.t >= t ? cur.t + 1 : t }; any = true;
+      });
+      if (!any) return false;
+      return save(clean(st));
+    },
+    borrar: function (app, f, campos) {
+      var c = {}; (campos || FIELDS).forEach(function (k) { c[k] = null; }); return CLM.set(app, f, c);
+    },
+    setEst: function (app, cm) {
+      var st = load(); if (!st) return false;
+      if (!isNum(cm) || !okVal('est', cm)) return false;
+      var t = Date.now(); st.est = { v: cm, t: st.est && st.est.t >= t ? st.est.t + 1 : t, s: app };
+      return save(clean(st));
+    },
+
+    /* Lectura */
+    lista: function () { // [{f, peso, cint, cad}] ascendente por fecha; solo campos con valor
+      var st = load(); if (!st) return [];
+      return Object.keys(st.reg).sort().map(function (f) {
+        var o = { f: f }, has = false;
+        FIELDS.forEach(function (k) { var c = st.reg[f][k]; o[k] = c && c.v !== null ? c.v : null; if (o[k] !== null) has = true; });
+        return has ? o : null;
+      }).filter(Boolean);
+    },
+    ultimo: function () { // el más nuevo por fecha, campo por campo
+      var out = { peso: null, cint: null, cad: null, est: null }, l = CLM.lista();
+      l.forEach(function (x) { FIELDS.forEach(function (k) { if (x[k] !== null) out[k] = { v: x[k], f: x.f }; }); });
+      var st = load(); if (st && st.est) out.est = st.est.v;
+      return out;
+    },
+    estatura: function () { var st = load(); return st && st.est ? st.est.v : null; },
+
+    /* Copia de seguridad única de lo que tenía la app antes de mezclar */
+    copiaUnica: function (app, payload) {
+      try { var k = KEY + '_antes_' + app; if (root.localStorage.getItem(k) === null) root.localStorage.setItem(k, JSON.stringify({ t: Date.now(), d: payload })); return true; } catch (e) { return false; }
+    },
+
+    /* Quién más usa las medidas (para el aviso "visto en…") */
+    marcar: function (app) {
+      try { var j = JSON.parse(root.localStorage.getItem(KEY_APPS) || '{}') || {}; if (Date.now() - (j[app] || 0) < 60000) return; j[app] = Date.now(); root.localStorage.setItem(KEY_APPS, JSON.stringify(j)); } catch (e) {}
+    },
+    vistoEn: function (app) { // [{app, t}] de las otras apps, la más reciente primero
+      try { var j = JSON.parse(root.localStorage.getItem(KEY_APPS) || '{}') || {}; return Object.keys(j).filter(function (a) { return a !== app && isNum(j[a]); }).map(function (a) { return { app: a, t: j[a] }; }).sort(function (a, b) { return b.t - a.t; }); } catch (e) { return []; }
+    },
+
+    /* Avisa cuando otra pestaña/app cambia las medidas (o al volver a la app) */
+    vigilar: function (cb) {
+      if (!root.addEventListener) return;
+      root.addEventListener('storage', function (e) { if (e.key === KEY || e.key === null) cb(); });
+      if (root.document) root.document.addEventListener('visibilitychange', function () { if (root.document.visibilityState === 'visible' && rawGet() !== lastRaw) cb(); });
+    },
+    _clean: clean
+  };
+  root.CLM = CLM;
+  if (typeof module !== 'undefined' && module.exports) module.exports = CLM;
+})(typeof window !== 'undefined' ? window : globalThis);

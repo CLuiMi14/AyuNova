@@ -1,7 +1,7 @@
 /* AyuNova - pantallas. La lógica está en engine.js. Datos solo en este dispositivo (localStorage + IndexedDB). */
 (function () {
   'use strict';
-  const E = window.Engine, H = E.H, DAY = E.DAY, APP_VERSION = '1.1.2';
+  const E = window.Engine, H = E.H, DAY = E.DAY, APP_VERSION = '1.2.0';
   const KEY = 'ayunova:data', KEY_LIB = 'ayunova:premios', KEY_UNDO = 'ayunova:antes-restaurar', KEY_PIN = 'ayunova:pin', KEY_WAIT = 'ayunova:pin-espera', KEY_BAD = 'ayunova:danado:';
   const DAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
   const now = () => Date.now();
@@ -160,7 +160,7 @@
     inicio: 'Ves la frase del día, el estado de tu ayuno y tu avance de la semana. «Elegir ayuno» pone las mismas horas todos los días.',
     plan: 'Define para cada día la hora de inicio y cuántas horas ayunas. El fin se calcula solo. Toca ✏ Editar para cambiarlo.',
     ayuno: 'El reloj muestra cuánto llevas y cuánto falta. Si te pasas aparece una bandera roja: toca «Terminar ayuno» e indica la hora real. «ⓘ Etapas» explica cada fase.',
-    peso: 'Anota peso, cintura y cadera. El IMC usa tu altura (en Datos). ✏ corrige un registro y ✕ lo borra.',
+    peso: 'Anota peso, cintura y cadera (basta con una). Se comparten con Mi rutina y Calorías en este teléfono. El IMC usa tu altura (en Datos). ✏ corrige un registro y ✕ lo borra.',
     premios: 'Cada semana que cumples el 100% de tus horas ganas 1 premio. Elige una categoría y canjéalo; los que no uses se acumulan.',
     datos: 'Tu altura, alertas, sonido, PIN opcional, respaldo y apariencia. Respalda cada semana: tus datos solo viven en este teléfono.'
   };
@@ -353,17 +353,17 @@
   }
   function vPeso() {
     const w = D.weights, ranges = [[14, '2 sem'], [30, '1 mes'], [90, '3 meses'], [180, '6 meses'], [365, '12 meses']];
-    return `<div class="card"><h2>Registrar</h2><div class="row"><div><label for="wDate">Fecha</label>${dtField('wDate', toInput(now()).slice(0, 10), true)}</div></div>
+    return `${cmChip()}<div class="card"><h2>Registrar</h2><div class="row"><div><label for="wDate">Fecha</label>${dtField('wDate', toInput(now()).slice(0, 10), true)}</div></div>
       <div class="row nw"><div><label for="wPeso">Peso (kg)</label><input id="wPeso" inputmode="decimal" class="fld" placeholder="70,5"></div><div><label for="wCin">Cintura (cm)</label><input id="wCin" inputmode="decimal" class="fld"></div><div><label for="wCad">Cadera (cm)</label><input id="wCad" inputmode="decimal" class="fld"></div></div>
       <p class="muted">${D.profile.alturaCm ? 'IMC se calcula con tu altura: ' + D.profile.alturaCm + ' cm.' : 'Anota tu altura en Datos para calcular el IMC.'}</p><button class="primary fld" data-act="addW">Guardar registro</button></div>
     <div class="card"><div class="ranges">${ranges.map(r => `<button data-act="range" data-d="${r[0]}" class="${pesoRange === r[0] ? 'sel' : ''}" style="padding:6px 4px;min-height:38px">${r[1]}</button>`).join('')}</div></div>
     <div class="card">${lineChart('Peso', 'kg', w.map(x => ({ ts: x.ts, v: x.peso })), pesoRange)}<div style="height:10px"></div>${lineChart('Cintura', 'cm', w.map(x => ({ ts: x.ts, v: x.cintura })), pesoRange)}<div style="height:10px"></div>${lineChart('Cadera', 'cm', w.map(x => ({ ts: x.ts, v: x.cadera })), pesoRange)}</div>
-    <div class="card"><h3 style="margin-top:0">Historial</h3>${w.length ? w.slice().reverse().map(x => `<div class="hist"><span>${fmtD(x.ts)}</span><span style="flex:1;text-align:right">${esc(x.peso)} kg${x.cintura != null ? ' · cint. ' + esc(x.cintura) : ''}${x.cadera != null ? ' · cad. ' + esc(x.cadera) : ''}${x.imc ? ' · IMC ' + esc(x.imc) : ''}</span><button data-act="editW" data-id="${esc(x.id)}" aria-label="Editar" class="mini">✏</button><button data-act="delW" data-id="${esc(x.id)}" aria-label="Borrar" class="mini">✕</button></div>`).join('') : '<p class="muted">Aún no hay registros.</p>'}</div>`;
+    <div class="card"><h3 style="margin-top:0">Historial</h3>${w.length ? w.slice().reverse().map(x => `<div class="hist"><span>${fmtD(x.ts)}</span><span style="flex:1;text-align:right">${esc([x.peso != null ? x.peso + ' kg' : null, x.cintura != null ? 'cint. ' + x.cintura : null, x.cadera != null ? 'cad. ' + x.cadera : null, x.imc ? 'IMC ' + x.imc : null].filter(Boolean).join(' · ') || '—')}</span><button data-act="editW" data-id="${esc(x.id)}" aria-label="Editar" class="mini">✏</button><button data-act="delW" data-id="${esc(x.id)}" aria-label="Borrar" class="mini">✕</button></div>`).join('') : '<p class="muted">Aún no hay registros.</p>'}</div>`;
   }
 
   function editWModal(x) {
     modal(`<h2>Editar registro</h2><label for="eDate">Fecha</label>${dtField('eDate', toInput(x.ts).slice(0, 10), true)}
-      <div class="row nw"><div><label for="ePeso">Peso (kg)</label><input id="ePeso" inputmode="decimal" class="fld" value="${esc(x.peso)}"></div><div><label for="eCin">Cintura (cm)</label><input id="eCin" inputmode="decimal" class="fld" value="${esc(x.cintura == null ? '' : x.cintura)}"></div><div><label for="eCad">Cadera (cm)</label><input id="eCad" inputmode="decimal" class="fld" value="${esc(x.cadera == null ? '' : x.cadera)}"></div></div>
+      <div class="row nw"><div><label for="ePeso">Peso (kg)</label><input id="ePeso" inputmode="decimal" class="fld" value="${esc(x.peso == null ? '' : x.peso)}"></div><div><label for="eCin">Cintura (cm)</label><input id="eCin" inputmode="decimal" class="fld" value="${esc(x.cintura == null ? '' : x.cintura)}"></div><div><label for="eCad">Cadera (cm)</label><input id="eCad" inputmode="decimal" class="fld" value="${esc(x.cadera == null ? '' : x.cadera)}"></div></div>
       <p class="muted">El IMC se recalcula con tu altura actual.</p><div class="row" style="margin-top:12px"><button class="primary" data-act="saveW" data-id="${esc(x.id)}">Guardar</button><button data-act="closeModal">Cancelar</button></div>`);
   }
 
@@ -463,15 +463,17 @@
     else if (a === 'adjOk') { const t = fromInput(dtGet('stIn')); if (t == null) return toast('Indica una hora válida.'); const r = E.setStart(D, t, now()); if (r.error) return toast(r.error); save(); closeModal(); render(); }
     else if (a === 'addW') {
       const p = num($('#wPeso').value), c = num($('#wCin').value), cd = num($('#wCad').value), d = dtGet('wDate', true);
-      if (p == null || p < 20 || p > 400) return toast('Anota un peso válido en kg.'); if (!d) return toast('Elige la fecha.');
-      const ts = new Date(d + 'T12:00').getTime(); E.addWeight(D, { ts, peso: p, cintura: c, cadera: cd }); save(); render(); toast('Registro guardado.');
+      const bad = wErr(p, c, cd); if (bad) return toast(bad); if (!d) return toast('Elige la fecha.');
+      const ts = new Date(d + 'T12:00').getTime(); E.addWeight(D, { ts, peso: p, cintura: c, cadera: cd }); save();
+      const o = {}; if (p != null) o.peso = p; if (c != null) o.cint = c; if (cd != null) o.cad = cd; cmSet(cmDate(ts), o); render(); toast('Registro guardado.');
     }
     else if (a === 'editW') { const x = D.weights.find(r => r.id === b.dataset.id); if (x) editWModal(x); }
     else if (a === 'saveW') {
       const p = num($('#ePeso').value), c = num($('#eCin').value), cd = num($('#eCad').value), d = dtGet('eDate', true);
-      if (p == null || p < 20 || p > 400) return toast('Anota un peso válido en kg.'); if (!d) return toast('Elige la fecha.');
+      const bad = wErr(p, c, cd); if (bad) return toast(bad); if (!d) return toast('Elige la fecha.');
+      const old = D.weights.find(r => r.id === b.dataset.id), oldF = old ? cmDate(old.ts) : null;
       const r = E.editWeight(D, b.dataset.id, { ts: new Date(d + 'T12:00').getTime(), peso: p, cintura: c, cadera: cd }); if (r.error) return toast(r.error);
-      save(); closeModal(); render(); toast('Registro actualizado.');
+      save(); if (oldF && oldF !== d) cmSet(oldF, { peso: null, cint: null, cad: null }); cmSet(d, { peso: p, cint: c, cad: cd }); closeModal(); render(); toast('Registro actualizado.');
     }
     else if (a === 'dlBad') { download(new Blob([badRaw], { type: 'application/json' }), 'ayunova-datos-danados-' + toInput(now()).slice(0, 10) + '.json'); badCopied = true; toast('Copia descargada. Ahora restaura tu último respaldo en Datos.'); renderBanners(); }
     else if (a === 'okBad') { badRaw = null; renderBanners(); }
@@ -484,21 +486,21 @@
     }
     else if (a === 'pinOff') { if (confirm('¿Quitar el PIN? Cualquiera con tu teléfono podrá abrir AyuNova.')) { localStorage.removeItem(KEY_PIN); render(); toast('PIN quitado.'); } }
     else if (a === 'decOk') { const pw = $('#decPw').value; decryptJSON(pendingEnc, pw).then(j => { pendingEnc = null; prepareImport(j); }).catch(e => toast(e instanceof SyntaxError ? 'El contenido no es válido.' : 'Contraseña incorrecta o archivo dañado.')); }
-    else if (a === 'undoImport') { const u = getJSON(KEY_UNDO); if (u && confirm('¿Volver a los datos que tenías antes de la última restauración (' + fmtDT(u.ts) + ')?')) { try { D = E.migrate(u.data, now()); localStorage.removeItem(KEY_UNDO); save(); render(); toast('Restauración deshecha.'); } catch (e) { toast('No se pudo deshacer: la copia está dañada.'); } } }
-    else if (a === 'delW') { if (confirm('¿Borrar este registro?')) { D.weights = D.weights.filter(x => x.id !== b.dataset.id); save(); render(); } }
+    else if (a === 'undoImport') { const u = getJSON(KEY_UNDO); if (u && confirm('¿Volver a los datos que tenías antes de la última restauración (' + fmtDT(u.ts) + ')?')) { try { D = E.migrate(u.data, now()); localStorage.removeItem(KEY_UNDO); save(); render(); toast('Restauración deshecha.'); cmSync(); } catch (e) { toast('No se pudo deshacer: la copia está dañada.'); } } }
+    else if (a === 'delW') { if (confirm('¿Borrar este registro? También se borra en Mi rutina y Calorías.')) { const x = D.weights.find(r => r.id === b.dataset.id); D.weights = D.weights.filter(r => r.id !== b.dataset.id); save(); if (x) cmSet(cmDate(x.ts), { peso: null, cint: null, cad: null }); render(); } }
     else if (a === 'range') { pesoRange = +b.dataset.d; render(); }
     else if (a === 'cat') { selCat = b.dataset.id; render(); }
     else if (a === 'redeem') { const r = E.redeem(D, lib, selCat, now()); if (r.error) return toast(r.error); save(); render(); toast('🎁 ¡Premio canjeado! Míralo en «Mis premios».'); }
-    else if (a === 'saveProfile') { const h = num($('#alt').value), e = num($('#edad').value); if (h != null && (h < 100 || h > 230)) return toast('La altura va entre 100 y 230 cm.'); D.profile.alturaCm = h; D.profile.edad = e; save(); toast('Datos guardados.'); }
+    else if (a === 'saveProfile') { const h = num($('#alt').value), e = num($('#edad').value); if (h != null && (h < 100 || h > 230)) return toast('La altura va entre 100 y 230 cm.'); const h0 = D.profile.alturaCm; D.profile.alturaCm = h; D.profile.edad = e; save(); if (h != null && h !== h0 && cmOk()) CLM.setEst('ayunova', h); toast('Datos guardados.'); }
     else if (a === 'testSound') playSound(readSound());
     else if (a === 'testAlert') { fireAlert({ type: 'end', key: 'test' + now() }); }
     else if (a === 'notif') toggleNotif();
     else if (a === 'export') doExport(false);
     else if (a === 'share') doExport(true);
-    else if (a === 'wipe') { if (confirm('Se borrarán TODOS tus datos de este dispositivo (incluido el PIN). ¿Seguro?') && confirm('Última confirmación: no se puede deshacer. ¿Borrar todo?')) { wipeAll(); render(); } }
+    else if (a === 'wipe') { if (confirm('Se borrarán TODOS tus datos de AyuNova en este dispositivo (incluido el PIN). Las medidas compartidas con Mi rutina y Calorías NO se borran. ¿Seguro?') && confirm('Última confirmación: no se puede deshacer. ¿Borrar todo?')) { wipeAll(); render(); } }
     else if (a === 'importOk') {
       try { localStorage.setItem(KEY_UNDO, JSON.stringify({ ts: now(), data: D })); } catch (e) { return toast('No hay espacio para guardar la copia previa: restauración cancelada.'); }
-      D = pendingImport; pendingImport = null; badRaw = null; save(); closeModal(); render(); toast('Datos restaurados.');
+      D = pendingImport; pendingImport = null; badRaw = null; save(); closeModal(); render(); toast('Datos restaurados.'); cmSync();
     }
   });
   function readSound() { const r = document.querySelector('input[name=snd]:checked'); return { useCustom: r ? r.value === 'custom' : D.settings.useCustom, tone: $('#tone') ? $('#tone').value : D.settings.tone, volume: $('#vol') ? +$('#vol').value : D.settings.volume }; }
@@ -547,12 +549,69 @@
     if (document.hidden) { hiddenAt = now(); return; }
     if (!locked && getPin() && hiddenAt && now() - hiddenAt > 60000) lockNow();
     loop(); renderBanners();
+    if (cmOk()) { CLM.marcar('ayunova'); if (cmPull() && !locked) render(); }
   });
+
+  /* ---------- medidas compartidas con Mi rutina y Calorías (medidas.js) ---------- */
+  const CMN = { mirutina: 'Mi rutina', ayunova: 'AyuNova', calorias: 'Calorías' };
+  const cmOk = () => !!(window.CLM && CLM.available());
+  const cmDate = ts => toInput(ts).slice(0, 10);
+  const cmTs = f => new Date(f + 'T12:00').getTime();
+  const cmBad = (k, v) => { const R = CLM.RANGE[k]; return !(typeof v === 'number' && v >= R[0] && v <= R[1]); };
+  const cmValid = x => (x.peso == null || !cmBad('peso', x.peso)) && (x.cintura == null || !cmBad('cint', x.cintura)) && (x.cadera == null || !cmBad('cad', x.cadera));
+  const cmImc = (peso, alt) => peso != null && alt ? +(peso / Math.pow(alt / 100, 2)).toFixed(1) : null;
+  function wErr(p, c, cd) {
+    if (p == null && c == null && cd == null) return 'Anota peso, cintura o cadera.';
+    if (p != null && (p < 20 || p > 400)) return 'Anota un peso válido en kg (20 a 400).';
+    if (c != null && (c < 30 || c > 250)) return 'La cintura va entre 30 y 250 cm.';
+    if (cd != null && (cd < 30 || cd > 250)) return 'La cadera va entre 30 y 250 cm.';
+    return '';
+  }
+  function cmSet(f, o) { if (cmOk()) CLM.set('ayunova', f, o); }
+  function cmOwn() { // por fecha, el último valor de cada medida
+    const m = {};
+    D.weights.forEach(x => { const f = cmDate(x.ts), r = m[f] || (m[f] = { f }); if (x.peso != null) r.peso = x.peso; if (x.cintura != null) r.cint = x.cintura; if (x.cadera != null) r.cad = x.cadera; });
+    return Object.keys(m).sort().map(f => m[f]);
+  }
+  function cmPull() { // lo compartido pasa a AyuNova (agrega, corrige y quita lo borrado en otra app)
+    if (!cmOk() || badRaw) return false;
+    let ch = false; const live = {}; CLM.lista().forEach(x => { live[x.f] = x; });
+    const n0 = D.weights.length; D.weights = D.weights.filter(x => live[cmDate(x.ts)] || !cmValid(x)); if (D.weights.length !== n0) ch = true;
+    const alt = D.profile.alturaCm;
+    Object.keys(live).forEach(f => {
+      const x = live[f], same = D.weights.filter(r => cmDate(r.ts) === f && cmValid(r)), r = same[same.length - 1];
+      if (!r) {
+        let id, i = D.weights.length; do { id = 'w' + cmTs(f) + '-m' + (i++); } while (D.weights.some(q => q.id === id));
+        D.weights.push({ id, ts: cmTs(f), peso: x.peso, cintura: x.cint, cadera: x.cad, imc: cmImc(x.peso, alt), alturaCm: alt || null }); ch = true;
+      } else if (r.peso !== x.peso || r.cintura !== x.cint || r.cadera !== x.cad) {
+        Object.assign(r, { peso: x.peso, cintura: x.cint, cadera: x.cad, imc: cmImc(x.peso, alt || r.alturaCm) }); ch = true;
+      }
+    });
+    const e = CLM.estatura(); if (e != null && D.profile.alturaCm !== e) { D.profile.alturaCm = e; ch = true; }
+    if (ch) { D.weights.sort((a, b) => a.ts - b.ts); save(); }
+    return ch;
+  }
+  function cmSync() {
+    if (!cmOk() || badRaw) return;
+    CLM.copiaUnica('ayunova', { weights: D.weights, alturaCm: D.profile.alturaCm });
+    const r = CLM.importar('ayunova', cmOwn(), D.profile.alturaCm), c = r && r.conflicts[0]; let t = '';
+    if (c) t = 'Medidas: el ' + c.f.split('-').reverse().join('-') + ' había ' + c.otro + ' y quedó ' + c.quedo + '.';
+    else if (r && r.est) t = 'Altura distinta en otra app (' + r.est.otro + ' cm). Quedó ' + r.est.quedo + ' cm.';
+    const ch = cmPull(); CLM.marcar('ayunova'); if (t) toast(t); if ((ch || t) && !locked) render();
+  }
+  function cmChip() {
+    if (!cmOk()) return '';
+    const v = CLM.vistoEn('ayunova'); let t;
+    if (!v.length) t = 'aún no vistas en Mi rutina ni Calorías';
+    else { const m = Math.round((now() - v[0].t) / 60000); t = 'visto en ' + CMN[v[0].app] + ' ' + (m < 2 ? 'ahora' : m < 60 ? 'hace ' + m + ' min' : m < 1440 ? 'hace ' + Math.round(m / 60) + ' h' : 'hace ' + Math.round(m / 1440) + ' d'); }
+    return `<div style="font-size:12px;padding:4px 10px;border-radius:8px;background:#e3f1e8;color:#1f6b3d;display:inline-block;margin:0 0 8px">🔗 Medidas compartidas · ${t}</div>`;
+  }
+  if (window.CLM) CLM.vigilar(() => { if (cmPull() && !locked) render(); });
 
   /* ---------- arranque ---------- */
   idbGet('sound').then(b => { hasCustom = !!b; if (tab === 'datos') render(); }).catch(() => {});
   if (getPin()) locked = true;
   if (navigator.storage && navigator.storage.persist) navigator.storage.persisted().then(p => p || navigator.storage.persist()).then(p => { persisted = p; if (tab === 'datos' && !locked) render(); }).catch(() => {});
-  loadLib(); render(); loop(); scheduleSystem();
+  loadLib(); render(); loop(); scheduleSystem(); cmSync();
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();

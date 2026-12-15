@@ -1,6 +1,6 @@
 /* AyuNova - service worker. Sube el número de VERSION cuando cambies archivos de la app. */
-const VERSION = 'ayunova-v5';
-const SHELL = ['./', 'index.html', 'styles.css', 'engine.js', 'app.js', 'manifest.webmanifest', 'premios.json', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
+const VERSION = 'ayunova-v6';
+const SHELL = ['./', 'index.html', 'styles.css', 'medidas.js', 'engine.js', 'app.js', 'manifest.webmanifest', 'premios.json', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
 
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 // Solo borra cachés antiguas de AyuNova: otras apps del mismo sitio (cluimi14.github.io) tienen las suyas.

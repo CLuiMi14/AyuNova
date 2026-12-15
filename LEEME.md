@@ -32,7 +32,10 @@ Edita `premios.json` en GitHub (lápiz ✏) y agrega objetos **al final** de la 
 Si cambias archivos de la app (no `premios.json`), sube también el número `VERSION` en `sw.js` para que los teléfonos se actualicen. El `sw.js` solo borra cachés que empiezan con `ayunova-`, para no afectar otras apps publicadas en cluimi14.github.io.
 
 ## Archivos
-`index.html`, `styles.css`, `app.js` (pantallas), `engine.js` (lógica), `sw.js` (funciona sin internet), `manifest.webmanifest`, íconos, `premios.json`. Pruebas de la lógica: `node tests/engine.test.js`.
+`index.html`, `styles.css`, `app.js` (pantallas), `engine.js` (lógica), `sw.js` (funciona sin internet), `manifest.webmanifest`, íconos, `premios.json`, `medidas.js`. Pruebas: `node tests/engine.test.js` y `node tests/medidas.test.js`.
+
+## Medidas compartidas
+`medidas.js` (misma copia en Mi rutina, AyuNova y Calorías) guarda peso, cintura, cadera y altura en `localStorage` clave `cl_medidas_v1`, común a las 3 apps del mismo sitio. Gana el valor editado más recién por campo; los borrados se propagan. Copia de seguridad previa en `cl_medidas_v1_antes_ayunova`.
 
 ## Fuentes de las etapas del ayuno (aproximadas)
 Healthline, «What Are the Different Stages of Fasting?» (https://www.healthline.com/nutrition/stages-of-fasting) y Mindbodygreen, «Stages of fasting». Los tiempos varían según la persona.
