@@ -57,14 +57,14 @@ table.plan caption{text-align:left;font-weight:700;font-size:14px;padding:6px 0 
 #toast[hidden]{display:none}
 .stage{border:1px solid var(--line);border-radius:10px;padding:8px;margin:6px 0}
 .stage.cur{border-color:var(--green);background:rgba(63,157,102,.15)}
-.hist{font-size:14px;border-top:1px solid var(--line);padding:6px 0;display:flex;justify-content:space-between;gap:8px}
+.hist{font-size:14px;border-top:1px solid var(--line);padding:6px 0;display:flex;;gap:8px}
 .tag{display:inline-block;font-size:11px;background:var(--orange);color:#2b1a05;border-radius:8px;padding:1px 7px;margin-left:6px}
 .cats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .cats button{padding:12px 6px;min-height:64px;border-radius:14px}
 .row.nw{flex-wrap:nowrap}.row>div{min-width:0;flex:1}
 .ranges{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}.ranges button{padding:6px 0!important;font-size:13px}
 /* v1.1: botón i, editar peso, PIN */
-.hrow{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.hrow{display:flex;align-items:center;;gap:8px}
 button.info{min-height:40px;width:40px;padding:0;border-radius:12px;font:italic 700 20px Georgia,serif;color:var(--green);border-color:var(--green)}
 button.mini{min-height:34px;min-width:34px;padding:0 6px;border-radius:10px;flex:0 0 auto}
 .hist{align-items:center}
@@ -78,3 +78,4 @@ button.mini{min-height:34px;min-width:34px;padding:0 6px;border-radius:10px;flex
 .keypad button{aspect-ratio:1/1;min-height:0;font-size:24px;font-weight:600;border-radius:16px;box-shadow:var(--shadow)}
 button.link{border:0;background:none;color:var(--muted);text-decoration:underline;min-height:36px}
 @media (min-width:700px){body{max-width:640px}#nav{max-width:640px}}
+.dtf select{min-width:0;flex:1;padding:9px 4px}.dtf .row.nw{gap:6px}.dtf .muted{flex:0 0 auto}
