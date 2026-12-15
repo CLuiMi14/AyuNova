@@ -7,13 +7,14 @@
   const VERSION = 1; // versión del formato de datos
   const DEFAULT_HOURS = [12, 24, 12, 24, 12, 12, 12]; // Lun..Dom (martes y jueves 24 h)
 
+  const defaultProg = () => ({ on: false, days: [], step: 1, cap: 24, startWk: null });
   function defaultData(now) {
     return {
       v: VERSION, createdTs: now, lastBackup: null,
       profile: { alturaCm: null, edad: null },
       settings: { alertBanner: true, alertSound: true, tone: 'campana', useCustom: false, volume: 80, theme: 'auto', notif: false },
-      plan: { days: DEFAULT_HOURS.map(h => ({ h: 20, m: 0, hours: h })) },
-      cur: null, history: [], weights: [],
+      plan: { days: DEFAULT_HOURS.map(h => ({ h: 20, m: 0, hours: h })), prog: defaultProg() },
+      cur: null, history: [], weights: [], goals: {},
       prizes: { credited: [], redeemed: [] },
       alerts: {}
     };
@@ -28,10 +29,32 @@
 
   /* ---------- plan ---------- */
   const weeklyGoal = plan => plan.days.reduce((s, d) => s + (d.hours || 0), 0);
-  function nextSlot(plan, afterTs) {
+  /* ---------- ayuno progresivo: 1 o 2 días suben cada semana si se cumplió la anterior (si no, se repite) ---------- */
+  const progOn = d => !!(d.plan.prog && d.plan.prog.on && d.plan.prog.days.length && d.plan.prog.startWk != null);
+  function weekMet(d, wk) { // ¿se cumplieron los ayunos de los días progresivos de esa semana?
+    return d.plan.prog.days.every(di => d.plan.days[di].hours <= 0 || d.history.some(h => h.completed && h.startTs >= wk && h.startTs < wk + 8 * DAY && weekStart(h.startTs) === wk && dayIdx(h.startTs) === di));
+  }
+  function progLevel(d, wk) { // cuántos aumentos lleva la semana que empieza en wk
+    const p = d.plan.prog; let n = 0, w = p.startWk, guard = 0;
+    while (w < wk && guard++ < 300) { if (weekMet(d, w)) n++; w = atDay(w, 7, 0, 0); }
+    return n;
+  }
+  function hoursFor(d, di, ts) { // horas de ayuno del día di en la semana de ts (con progresivo)
+    const base = d.plan.days[di].hours;
+    if (base <= 0 || !progOn(d) || !d.plan.prog.days.includes(di)) return base;
+    const p = d.plan.prog;
+    return Math.min(base + progLevel(d, weekStart(ts)) * p.step, Math.max(p.cap, base));
+  }
+  const progExtra = (d, di, ts) => hoursFor(d, di, ts) - d.plan.days[di].hours;
+  function goalFor(d, wk) { let s = 0; for (let i = 0; i < 7; i++) s += hoursFor(d, i, wk); return s; }
+  function setProg(d, on, now) { // activar/desactivar: al activar, esta semana es el nivel 0
+    const p = d.plan.prog || (d.plan.prog = defaultProg());
+    p.on = !!on; p.startWk = on ? weekStart(now) : null;
+  }
+  function nextSlot(plan, afterTs, d) {
     for (let i = 1; i <= 7; i++) {
-      const t = atDay(afterTs, i, 0, 0), di = dayIdx(t), p = plan.days[di];
-      if (p.hours > 0) return { startTs: atDay(afterTs, i, p.h, p.m), hours: p.hours, dateTs: startOfDay(t) };
+      const t = atDay(afterTs, i, 0, 0), di = dayIdx(t), p = plan.days[di], hrs = d ? hoursFor(d, di, t) : p.hours;
+      if (hrs > 0) return { startTs: atDay(afterTs, i, p.h, p.m), hours: hrs, dateTs: startOfDay(t) };
     }
     return null;
   }
@@ -49,14 +72,14 @@
 
   /* ---------- ciclo ---------- */
   function beginAt(d, startTs) { // empieza un ayuno en startTs según el plan de ese día
-    const p = d.plan.days[dayIdx(startTs)];
-    if (p.hours > 0) { d.cur = { phase: 'fasting', startTs, hours: p.hours, slotDate: startOfDay(startTs) }; return; }
-    const n = nextSlot(d.plan, startTs);
+    const hrs = hoursFor(d, dayIdx(startTs), startTs);
+    if (hrs > 0) { d.cur = { phase: 'fasting', startTs, hours: hrs, slotDate: startOfDay(startTs) }; return; }
+    const n = nextSlot(d.plan, startTs, d);
     d.cur = n ? { phase: 'eating', startTs, nextStartTs: n.startTs, nextHours: n.hours, nextSlotDate: n.dateTs } : null;
   }
   function startFirst(d, startTs, now) {
     if (startTs > now) { // inicio programado a futuro: queda en espera y arranca solo a esa hora
-      const p = d.plan.days[dayIdx(startTs)], n = p.hours > 0 ? { startTs, hours: p.hours, dateTs: startOfDay(startTs) } : nextSlot(d.plan, startTs);
+      const hrs = hoursFor(d, dayIdx(startTs), startTs), n = hrs > 0 ? { startTs, hours: hrs, dateTs: startOfDay(startTs) } : nextSlot(d.plan, startTs, d);
       d.cur = n ? { phase: 'eating', startTs: now, nextStartTs: n.startTs, nextHours: n.hours, nextSlotDate: n.dateTs } : null;
       return { ok: true, scheduled: true };
     }
@@ -90,7 +113,7 @@
     if (endTs > now + MIN) return { error: 'La hora de término no puede estar en el futuro.' };
     const actualH = (endTs - c.startTs) / H;
     d.history.push({ id: 'f' + c.startTs, startTs: c.startTs, endTs, plannedH: c.hours, actualH, completed: endTs - c.startTs >= c.hours * H });
-    const n = nextSlot(d.plan, c.slotDate);
+    const n = nextSlot(d.plan, c.slotDate, d);
     if (!n) d.cur = null;
     else if (endTs >= n.startTs) d.cur = { phase: 'fasting', startTs: endTs, hours: n.hours, slotDate: n.dateTs }; // se extendió: el siguiente empieza al terminar
     else d.cur = { phase: 'eating', startTs: endTs, nextStartTs: n.startTs, nextHours: n.hours, nextSlotDate: n.dateTs };
@@ -109,7 +132,7 @@
     return d.history.filter(h => h.startTs >= wk && h.startTs < wk + 7 * DAY).reduce((s, h) => s + Math.min(h.actualH, h.plannedH), 0);
   }
   function creditWeek(d, ts) {
-    const goal = weeklyGoal(d.plan), wk = weekStart(ts), key = weekKey(ts);
+    const wk = weekStart(ts), goal = goalFor(d, wk), key = weekKey(ts);
     if (goal > 0 && !d.prizes.credited.includes(key) && weekHoursDone(d, wk) >= goal - 1e-9) { d.prizes.credited.push(key); return true; }
     return false;
   }
@@ -117,7 +140,36 @@
     const wk = weekStart(now); let done = weekHoursDone(d, wk);
     const c = d.cur;
     if (c && c.phase === 'fasting' && c.startTs >= wk && c.startTs < now) done += Math.min((now - c.startTs) / H, c.hours);
-    return { done, goal: weeklyGoal(d.plan) };
+    return { done, goal: goalFor(d, wk) };
+  }
+  /* ---------- estadísticas (horas reales por semana y mes) ---------- */
+  function snapGoal(d, now) { // guarda la meta de la semana en curso (así el historial no cambia si luego cambias el plan)
+    if (!d.goals) d.goals = {};
+    const k = weekKey(now), g = goalFor(d, weekStart(now));
+    if (d.goals[k] === g) return false;
+    d.goals[k] = g; const ks = Object.keys(d.goals).sort(); while (ks.length > 160) delete d.goals[ks.shift()]; return true;
+  }
+  function firstWeek(d) { const t = [d.createdTs].concat(d.history.map(h => h.startTs)).filter(x => typeof x === 'number'); return weekStart(Math.min.apply(null, t)); }
+  function weekStat(d, wk, now) {
+    const end = wk + 7 * DAY, fs = d.history.filter(h => h.startTs >= wk && h.startTs < end);
+    let hours = fs.reduce((s, h) => s + h.actualH, 0);
+    const c = d.cur; if (c && c.phase === 'fasting' && c.startTs >= wk && c.startTs < end && now > c.startTs) hours += (now - c.startTs) / H;
+    let goal = d.goals && d.goals[weekKey(wk)];
+    if (goal == null) goal = fs.reduce((s, h) => s + h.plannedH, 0) || goalFor(d, wk);
+    return { key: weekKey(wk), wk, hours, goal, partial: now < end, ok: goal > 0 && hours >= goal - 1e-9 };
+  }
+  const monthOfWeek = wk => { const t = new Date(atDay(wk, 3, 12, 0)); return { y: t.getFullYear(), m: t.getMonth() }; }; // la semana pertenece al mes de su jueves
+  function monthStat(d, y, m, now) {
+    const fw = firstWeek(d), weeks = [];
+    let wk = weekStart(new Date(y, m, 1).getTime()); wk = atDay(wk, -7, 0, 0);
+    for (let i = 0; i < 8; i++, wk = atDay(wk, 7, 0, 0)) { const o = monthOfWeek(wk); if (o.y === y && o.m === m && wk <= now && wk >= fw) weeks.push(weekStat(d, wk, now)); }
+    const hours = weeks.reduce((s, w) => s + w.hours, 0), goal = weeks.reduce((s, w) => s + w.goal, 0);
+    return { y, m, weeks, hours, goal, pct: goal > 0 ? hours / goal * 100 : null, ok: goal > 0 && hours >= goal - 1e-9 };
+  }
+  function monthsStat(d, now, n) { // últimos n meses terminando en el mes actual
+    const c = new Date(now), out = [];
+    for (let i = n - 1; i >= 0; i--) { const x = new Date(c.getFullYear(), c.getMonth() - i, 1); out.push(monthStat(d, x.getFullYear(), x.getMonth(), now)); }
+    return out;
   }
   const prizesAvailable = d => d.prizes.credited.length - d.prizes.redeemed.length;
   function redeem(d, lib, cat, now, rnd) {
@@ -196,6 +248,13 @@
       tone: ['campana', 'pulso', 'suave'].includes(s.tone) ? s.tone : bs.tone, theme: ['auto', 'light', 'dark'].includes(s.theme) ? s.theme : bs.theme,
       volume: isNum(s.volume) ? Math.max(0, Math.min(100, Math.round(s.volume))) : bs.volume };
     if (raw.plan && Array.isArray(raw.plan.days) && raw.plan.days.length === 7 && raw.plan.days.every(okDay)) out.plan = { days: raw.plan.days.map(x => ({ h: Math.round(x.h), m: Math.round(x.m), hours: Math.round(x.hours) })) };
+    if (!out.plan.prog) out.plan.prog = defaultProg();
+    const rp = raw.plan && raw.plan.prog;
+    if (rp && typeof rp === 'object') {
+      const dd = [...new Set(arr(rp.days).filter(x => Number.isInteger(x) && x >= 0 && x <= 6))].slice(0, 2);
+      out.plan.prog = { on: rp.on === true && dd.length > 0 && isNum(rp.startWk), days: dd, step: isNum(rp.step) ? Math.max(1, Math.min(3, Math.round(rp.step))) : 1, cap: isNum(rp.cap) ? Math.max(12, Math.min(48, Math.round(rp.cap))) : 24, startWk: isNum(rp.startWk) ? rp.startWk : null };
+    }
+    out.goals = {}; if (raw.goals && typeof raw.goals === 'object' && !Array.isArray(raw.goals)) Object.keys(raw.goals).slice(-160).forEach(k => { if (/^\d{4}-\d{2}-\d{2}$/.test(k) && isNum(raw.goals[k])) out.goals[k] = raw.goals[k]; });
     out.cur = cleanCur(raw.cur);
     out.history = keep(arr(raw.history), x => isNum(x.startTs) && isNum(x.endTs) && isNum(x.plannedH) && isNum(x.actualH))
       .map(x => ({ id: str(x.id, 60) || 'f' + x.startTs, startTs: x.startTs, endTs: x.endTs, plannedH: x.plannedH, actualH: x.actualH, completed: x.completed === true }));
@@ -211,5 +270,5 @@
     return out;
   }
 
-  return { H, MIN, DAY, VERSION, defaultData, dayIdx, startOfDay, atDay, weekStart, weekKey, weeklyGoal, nextSlot, finCalc, unlocks, startFirst, beginAt, plannedEnd, tick, finishFast, setStart, editWeight, weekHoursDone, weekProgress, prizesAvailable, redeem, daily, STAGES, stageIndex, status, addWeight, migrate };
+  return { H, MIN, DAY, VERSION, defaultData, dayIdx, startOfDay, atDay, weekStart, weekKey, weeklyGoal, nextSlot, finCalc, unlocks, startFirst, beginAt, plannedEnd, tick, finishFast, setStart, editWeight, weekHoursDone, weekProgress, hoursFor, progExtra, progLevel, progOn, goalFor, setProg, defaultProg, snapGoal, weekStat, monthStat, monthsStat, prizesAvailable, redeem, daily, STAGES, stageIndex, status, addWeight, migrate };
 });

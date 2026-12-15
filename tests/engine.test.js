@@ -91,4 +91,34 @@ t('inicio a futuro queda programado y arranca solo', () => {
   assert.strictEqual(d.cur.phase, 'eating'); assert.strictEqual(d.cur.nextStartTs, fut);
   assert.strictEqual(E.tick(d, fut + 60000).filter(e => e.type === 'start').length, 1); assert.strictEqual(d.cur.phase, 'fasting');
 });
+t('progresivo: sube 1 h por semana si se cumple y se repite si no', () => {
+  const d = E.defaultData(at(2026, 12, 7, 9)); d.plan.days.forEach(x => x.hours = 16);
+  E.setProg(d, true, at(2026, 12, 7, 9)); d.plan.prog.days = [1, 3];
+  assert.strictEqual(E.hoursFor(d, 1, at(2026, 12, 8)), 16); assert.strictEqual(E.hoursFor(d, 0, at(2026, 12, 14)), 16);
+  const done = (day, ok) => d.history.push({ id: 'x' + day, startTs: day, endTs: day + 16 * H, plannedH: 16, actualH: ok ? 16 : 10, completed: ok });
+  done(at(2026, 12, 8, 20), true); done(at(2026, 12, 10, 20), true);
+  assert.strictEqual(E.hoursFor(d, 1, at(2026, 12, 15)), 17); assert.strictEqual(E.hoursFor(d, 2, at(2026, 12, 15)), 16);
+  assert.strictEqual(E.goalFor(d, at(2026, 12, 14)), 114);
+  done(at(2026, 12, 15, 20), true); done(at(2026, 12, 17, 20), false); // jueves no cumplido: se repite
+  assert.strictEqual(E.hoursFor(d, 1, at(2026, 12, 22)), 17);
+  d.plan.prog.cap = 17; done(at(2026, 12, 22, 20), true); done(at(2026, 12, 24, 20), true); assert.strictEqual(E.hoursFor(d, 1, at(2026, 12, 29)), 17); // tope
+});
+t('progresivo: el siguiente ayuno usa las horas de su semana', () => {
+  const d = E.defaultData(at(2026, 12, 7, 9)); d.plan.days.forEach(x => { x.hours = 16; x.h = 20; });
+  E.setProg(d, true, at(2026, 12, 7, 9)); d.plan.prog.days = [1];
+  E.startFirst(d, at(2026, 12, 7, 20), at(2026, 12, 7, 20)); assert.strictEqual(d.cur.hours, 16);
+  E.finishFast(d, at(2026, 12, 8, 12), at(2026, 12, 8, 12)); // lunes cumplido (lunes no es progresivo)
+  E.tick(d, at(2026, 12, 8, 20, 1)); assert.strictEqual(d.cur.hours, 16); E.finishFast(d, at(2026, 12, 9, 13), at(2026, 12, 9, 13)); // martes cumplido
+  const w2 = at(2026, 12, 14, 20); E.tick(d, w2 + 1); assert.strictEqual(E.goalFor(d, E.weekStart(w2)), 113);
+});
+t('estadísticas: horas por semana/mes y meta guardada', () => {
+  const d = E.defaultData(at(2026, 11, 2, 9)); d.plan.days.forEach(x => x.hours = 10);
+  const w = at(2026, 12, 7, 8); d.history.push({ id: 'a', startTs: w, endTs: w + 12 * H, plannedH: 10, actualH: 12, completed: true });
+  const now = at(2026, 12, 9, 12); E.snapGoal(d, now);
+  const m = E.monthStat(d, 2026, 11, now); assert.strictEqual(m.hours, 12); assert.ok(m.goal >= 70); assert.ok(m.weeks.length >= 2);
+  const w1 = m.weeks.find(x => x.wk === E.weekStart(w)); assert.strictEqual(w1.goal, 70); assert.ok(!w1.ok);
+  d.plan.days.forEach(x => x.hours = 20); E.snapGoal(d, now + 1000); assert.strictEqual(E.monthStat(d, 2026, 11, now).weeks.find(x => x.wk === E.weekStart(w)).goal, 140);
+  assert.strictEqual(E.monthsStat(d, now, 12).length, 12);
+  const mg = E.migrate(JSON.parse(JSON.stringify(d)), 0); assert.deepStrictEqual(mg.goals, d.goals);
+});
 console.log(n + ' pruebas OK');

@@ -1,7 +1,7 @@
 /* AyuNova - pantallas. La lógica está en engine.js. Datos solo en este dispositivo (localStorage + IndexedDB). */
 (function () {
   'use strict';
-  const E = window.Engine, H = E.H, DAY = E.DAY, APP_VERSION = '1.2.0';
+  const E = window.Engine, H = E.H, DAY = E.DAY, APP_VERSION = '1.3.0';
   const KEY = 'ayunova:data', KEY_LIB = 'ayunova:premios', KEY_UNDO = 'ayunova:antes-restaurar', KEY_PIN = 'ayunova:pin', KEY_WAIT = 'ayunova:pin-espera', KEY_BAD = 'ayunova:danado:';
   const DAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
   const now = () => Date.now();
@@ -144,22 +144,23 @@
   }
 
   /* ---------- navegación ---------- */
-  const TABS = [['inicio', '🏠', 'Inicio'], ['plan', '📅', 'Plan'], ['ayuno', '⏱️', 'Ayuno'], ['peso', '⚖️', 'Peso'], ['premios', '🎁', 'Premios'], ['datos', '⚙️', 'Datos']];
+  const TABS = [['inicio', '🏠', 'Inicio'], ['plan', '📅', 'Plan'], ['ayuno', '⏱️', 'Ayuno'], ['horas', '📊', 'Horas'], ['peso', '⚖️', 'Peso'], ['premios', '🎁', 'Premios'], ['datos', '⚙️', 'Datos']];
   let tab = 'inicio', editPlan = null, pesoRange = 30, locked = false;
   function renderNav() { $('#nav').innerHTML = TABS.map(t => `<button data-act="goto" data-tab="${t[0]}" class="${tab === t[0] ? 'sel' : ''}" aria-label="${t[2]}"><span>${t[1]}</span>${t[2]}</button>`).join(''); }
   function render() {
     document.documentElement.dataset.theme = D.settings.theme;
     if (locked) { $('#view').innerHTML = ''; return renderLock(); }
     renderNav(); renderBanners();
-    const v = $('#view'); v.innerHTML = ({ inicio: vInicio, plan: vPlan, ayuno: vAyuno, peso: vPeso, premios: vPremios, datos: vDatos })[tab]();
+    const v = $('#view'); v.innerHTML = ({ inicio: vInicio, plan: vPlan, ayuno: vAyuno, horas: vHoras, peso: vPeso, premios: vPremios, datos: vDatos })[tab]();
     if (tab === 'plan') refreshPlanLive();
     live();
   }
   /* ---------- ayuda (botón i) ---------- */
   const HELP = {
     inicio: 'Ves la frase del día, el estado de tu ayuno y tu avance de la semana. «Elegir ayuno» pone las mismas horas todos los días.',
-    plan: 'Define para cada día la hora de inicio y cuántas horas ayunas. El fin se calcula solo. Toca ✏ Editar para cambiarlo.',
+    plan: 'Define para cada día la hora de inicio y cuántas horas ayunas. El fin se calcula solo. Toca ✏ Editar para cambiarlo. «Ayuno progresivo» sube 1 o 2 días cada semana.',
     ayuno: 'El reloj muestra cuánto llevas y cuánto falta. Si te pasas aparece una bandera roja: toca «Terminar ayuno» e indica la hora real. «ⓘ Etapas» explica cada fase.',
+    horas: 'Barras de tus horas reales de ayuno: por semana del mes, últimos 6 y últimos 12 meses. Verde = cumpliste la meta, naranja = no. Toca una barra para ver el detalle.',
     peso: 'Anota peso, cintura y cadera (basta con una). Se comparten con Mi rutina y Calorías en este teléfono. El IMC usa tu altura (en Datos). ✏ corrige un registro y ✕ lo borra.',
     premios: 'Cada semana que cumples el 100% de tus horas ganas 1 premio. Elige una categoría y canjéalo; los que no uses se acumulan.',
     datos: 'Tu altura, alertas, sonido, PIN opcional, respaldo y apariencia. Respalda cada semana: tus datos solo viven en este teléfono.'
@@ -210,8 +211,8 @@
     const R = 140, C = 2 * Math.PI * R, p = st.progress || 0, red = st.overdue, col = red ? 'var(--red)' : 'var(--green)';
     const fill = red ? '#d33a2c' : '#3f9d66';
     const fast = st.phase === 'fasting';
-    const L = fast ? ['faltan para comer', st.overdue ? '0:00:00' : fmtHMS(st.leftMs)] : ['faltan para iniciar ayuno', fmtHMS(st.leftMs)];
-    const Rr = fast ? ['llevas de ayuno', fmtHMS(st.doneMs)] : ['llevas comiendo', fmtHMS(st.doneMs)];
+    const L = fast ? [['faltan para', 'comer'], st.overdue ? '0:00:00' : fmtHMS(st.leftMs)] : [['faltan para', 'iniciar ayuno'], fmtHMS(st.leftMs)];
+    const Rr = fast ? [['llevas', 'de ayuno'], fmtHMS(st.doneMs)] : [['llevas', 'comiendo'], fmtHMS(st.doneMs)];
     const over = st.overdue ? `<text x="150" y="228" text-anchor="middle" font-size="14" font-weight="700" fill="#b3261e">+${fmtHM(st.overMs)} te pasaste del término</text><text x="150" y="82" text-anchor="middle" font-size="22">🚩</text>` : '';
     return `<svg viewBox="0 0 300 300" role="img" aria-label="Reloj de ayuno">
       <circle cx="150" cy="150" r="${R}" fill="none" stroke="var(--line)" stroke-width="12"/>
@@ -222,8 +223,8 @@
         <circle cx="50" cy="16" r="15" fill="none" stroke="#b9a98f" stroke-width="3"/><path d="${BODY}" fill="none" stroke="#b9a98f" stroke-width="3" stroke-linejoin="round"/>
         <g clip-path="url(#cp)"><circle cx="50" cy="16" r="15" fill="${fill}"/><path d="${BODY}" fill="${fill}"/></g>
       </svg>
-      <g fill="#3a2f22" text-anchor="middle"><text x="70" y="134" font-size="11">${L[0]}</text><text x="70" y="156" font-size="17" font-weight="700" fill="${red ? '#b3261e' : '#3a2f22'}">${L[1]}</text>
-      <text x="230" y="134" font-size="11">${Rr[0]}</text><text x="230" y="156" font-size="17" font-weight="700">${Rr[1]}</text></g>${over}</svg>`;
+      <g fill="#3a2f22" text-anchor="middle"><text x="70" y="116" font-size="11">${L[0][0]}</text><text x="70" y="129" font-size="11">${L[0][1]}</text><text x="70" y="154" font-size="17" font-weight="700" fill="${red ? '#b3261e' : '#3a2f22'}">${L[1]}</text>
+      <text x="230" y="116" font-size="11">${Rr[0][0]}</text><text x="230" y="129" font-size="11">${Rr[0][1]}</text><text x="230" y="154" font-size="17" font-weight="700">${Rr[1]}</text></g>${over}</svg>`;
   }
   function stateText(st) {
     if (st.phase === 'none') return '';
@@ -252,6 +253,7 @@
       const lock = (h === 36 && !u.u36) || (h === 48 && !u.u48) || h > u.maxHours; return `<button data-act="preset" data-h="${h}" class="${sel === h ? 'sel' : ''}" ${lock ? 'aria-disabled="true" style="opacity:.5"' : ''}>${lock ? '🔒' : ''}${h} h</button>`;
     }).join('')}</div><p class="muted">36 h se abre al completar un ayuno de 24 h al 100%; 48 h al completar uno de 36 h al 100%. Puedes ajustar cada día en <b>Plan</b>.</p></div>
     <div class="card"><h2>Meta de la semana</h2><div class="row" style="justify-content:space-between"><b>${Math.floor(wp.done)} h de ${wp.goal} h</b><span class="muted">${pct}%</span></div><div class="bar"><i style="width:${pct}%"></i></div>
+    ${E.progOn(D) ? `<p class="muted">⬆ Ayuno progresivo esta semana: ${D.plan.prog.days.map(i => DAYS[i] + ' ' + E.hoursFor(D, i, now()) + ' h (+' + E.progExtra(D, i, now()) + ')').join(' · ')}</p>` : ''}
     <p class="muted">Cumple el 100% de tus horas de la semana y ganas 1 premio 🎁 (tienes ${E.prizesAvailable(D)}).</p></div>
     ${da ? `<div class="card"><div class="muted">Para saber</div><h3 style="margin-top:2px">${esc(da.titulo)}</h3><div>${esc(da.texto)}</div></div>` : ''}`;
   }
@@ -274,8 +276,9 @@
     const e = !!editPlan, u = E.unlocks(D);
     const fin = (k) => (d, i) => { const f = E.finCalc(d); return `<span class="cell" id="fin-${k}-${i}">${k === 'dia' ? (f.dia ? '+' + f.dia : '0') : pad(f[k])}</span>`; };
     return `<div class="card"><h2>Plan semanal</h2>${planChart(planView())}
-      <p class="muted">Meta semanal: <b id="goalTxt">${E.weeklyGoal({ days: planView() })} h</b>${e ? ` · máximo por día: ${u.maxHours} h (según lo que hayas desbloqueado)` : ''}</p>
+      <p class="muted">Meta semanal: <b id="goalTxt">${E.weeklyGoal({ days: planView() })} h</b>${!e && E.progOn(D) ? ` (esta semana con progresivo: <b>${E.goalFor(D, E.weekStart(now()))} h</b>)` : ''}${e ? ` · máximo por día: ${u.maxHours} h (según lo que hayas desbloqueado)` : ''}</p>
       <div class="row">${e ? '<button class="primary" data-act="planSave">Guardar</button><button data-act="planCancel">Cancelar</button>' : '<button data-act="planEdit">✏ Editar</button>'}</div></div>
+    ${e ? '' : progCard()}
     <div class="card">${planTable('Inicio', [
       { lab: 'Hr.', cell: (d, i, ed) => ed ? inp('h', i, d.h) : `<span class="cell">${pad(d.h)}</span>` },
       { lab: 'Min.', cell: (d, i, ed) => ed ? inp('m', i, d.m) : `<span class="cell">${pad(d.m)}</span>` }], e)}
@@ -283,6 +286,81 @@
       ${planTable('Fin automático', [{ lab: 'Hr.', cell: fin('h') }, { lab: 'Min.', cell: fin('m') }, { lab: 'Día', cell: fin('dia') }], e)}
       <p class="muted">Día: 0 = termina el mismo día, +1 = al día siguiente. El fin se calcula solo (inicio + horas).</p></div>`;
   }
+  /* ---------- ayuno progresivo (plan) ---------- */
+  function progCard() {
+    const p = D.plan.prog || E.defaultProg(), u = E.unlocks(D), n = now(), wk = E.weekStart(n), on = p.on;
+    let h = `<div class="card"><div class="row nw" style="justify-content:space-between"><h2 style="margin:0">Ayuno progresivo</h2><button data-act="progToggle" aria-pressed="${on}" class="${on ? 'sel' : ''}" style="flex:0 0 auto">${on ? 'Activado' : 'Desactivado'}</button></div>
+      <p class="muted">Elige 1 o 2 días: cada semana suben respecto a la anterior si cumpliste esos ayunos. Si no cumples, se repiten las mismas horas.</p>`;
+    if (!on) return h + '</div>';
+    const stp = (act, v, unit) => `<button class="mini" data-act="${act}" data-d="-1" aria-label="menos">−</button><b style="min-width:54px;text-align:center">${v} ${unit}</b><button class="mini" data-act="${act}" data-d="1" aria-label="más">+</button>`;
+    h += `<div class="row nw" style="gap:4px">${DAYS.map((x, i) => `<button data-act="progDay" data-i="${i}" class="${p.days.includes(i) ? 'sel' : ''}" style="padding:8px 0">${x}</button>`).join('')}</div>
+      <div class="row nw" style="margin-top:8px;justify-content:space-between"><span>Sube</span><span class="row nw" style="flex:0 0 auto">${stp('progStep', p.step, 'h')}</span><span>por semana</span></div>
+      <div class="row nw" style="margin-top:6px;justify-content:space-between"><span>Tope máximo</span><span class="row nw" style="flex:0 0 auto">${stp('progCap', p.cap, 'h')}</span></div>`;
+    if (!p.days.length) return h + '<p class="muted">Marca al menos un día.</p></div>';
+    const lvl = E.progLevel(D, wk), base = E.weeklyGoal(D.plan), pd = p.days.filter(i => D.plan.days[i].hours > 0);
+    const hrs = (i, k) => Math.min(D.plan.days[i].hours + (lvl + k) * p.step, Math.max(p.cap, D.plan.days[i].hours));
+    const cols = [0, 1, 2, 3];
+    h += `<table class="plan" style="margin-top:8px"><thead><tr><th></th>${cols.map(k => `<th>${k ? 'Sem +' + k : 'Esta sem.'}</th>`).join('')}</tr></thead><tbody>
+      ${pd.map(i => `<tr><td class="lab">${DAYS[i]}</td>${cols.map(k => `<td><span class="cell">${hrs(i, k)}</span></td>`).join('')}</tr>`).join('')}
+      <tr><td class="lab">Meta</td>${cols.map(k => `<td><b>${base - pd.reduce((s, i) => s + D.plan.days[i].hours, 0) + pd.reduce((s, i) => s + hrs(i, k), 0)}</b></td>`).join('')}</tr></tbody></table>
+      <p class="muted">Proyección si cumples cada semana. Si cambias los días, la progresión parte de nuevo esta semana. Al desactivarlo vuelves a tus horas del plan.</p>`;
+    if (pd.some(i => hrs(i, 3) > 18)) h += '<div class="muted" style="background:var(--beige);color:var(--beigeText);border-radius:10px;padding:8px;margin-top:6px">⚠ Sobre ~18 h puede aparecer cetosis, pero los ayunos largos no son para todas las personas. Consulta a tu médico y detente si te sientes mal.</div>';
+    return h + '</div>';
+  }
+  function progAct(a, b) {
+    const p = D.plan.prog || (D.plan.prog = E.defaultProg()), u = E.unlocks(D);
+    if (a === 'progToggle') E.setProg(D, !p.on, now());
+    else if (a === 'progDay') { const i = +b.dataset.i, k = p.days.indexOf(i);
+      if (k >= 0) p.days.splice(k, 1); else { if (p.days.length >= 2) return toast('Máximo 2 días progresivos.'); p.days.push(i); p.days.sort((x, y) => x - y); }
+      p.startWk = E.weekStart(now()); }
+    else if (a === 'progStep') p.step = Math.max(1, Math.min(3, p.step + +b.dataset.d));
+    else if (a === 'progCap') { const v = p.cap + +b.dataset.d; if (v > u.maxHours) return toast('Máximo por ahora: ' + u.maxHours + ' h (se desbloquea con ayunos completados).'); p.cap = Math.max(12, v); }
+    E.snapGoal(D, now()); save(); render();
+  }
+
+  /* ---------- HORAS (estadísticas) ---------- */
+  let statM = null, statSel = null;
+  const fh = x => (Math.round(x * 10) / 10).toString().replace('.', ',');
+  const MES3 = m => MESES[m].slice(0, 3).replace(/^./, c => c.toUpperCase());
+  function barsSVG(items, inside) {
+    const W = 340, Hh = inside ? 200 : 210, n = items.length, step = (W - 16) / n, bw = Math.min(44, step * 0.72), top = 30, bot = inside ? 26 : 44, ch = Hh - top - bot;
+    const max = Math.max(1, ...items.map(x => Math.max(x.hours, x.goal))), fs = n > 8 ? 10 : 12;
+    let g = `<rect width="${W}" height="${Hh}" fill="#faebd7" rx="12"/>`;
+    items.forEach(x => {
+      const i = items.indexOf(x), cx = 8 + step * i + step / 2, hh = ch * x.hours / max, y = Hh - bot - hh, gy = Hh - bot - ch * x.goal / max, col = x.ok ? '#3f9d66' : '#e8913a', sel = statSel === x.k;
+      g += `<g data-act="statSel" data-k="${x.k}" style="cursor:pointer"><rect x="${cx - step / 2}" y="2" width="${step}" height="${Hh - 4}" fill="transparent"/>
+        <rect x="${cx - bw / 2}" y="${y}" width="${bw}" height="${Math.max(hh, 1)}" rx="4" fill="${col}" ${x.partial ? 'opacity=".65"' : ''} ${sel ? 'stroke="#2b2a26" stroke-width="2.5"' : ''}/>
+        ${x.goal > 0 ? `<line x1="${cx - bw / 2 - 3}" x2="${cx + bw / 2 + 3}" y1="${gy}" y2="${gy}" stroke="#2b2a26" stroke-width="1.5" stroke-dasharray="4 3"/>` : ''}
+        <text x="${cx}" y="${Math.min(y, gy) - 5}" font-size="${fs}" font-weight="700" text-anchor="middle">${x.goal > 0 ? Math.round(x.hours / x.goal * 100) + '%' : '–'}</text>
+        ${inside ? `${hh >= 22 ? `<text x="${cx}" y="${y + 16}" font-size="12" font-weight="700" text-anchor="middle" fill="#fff" style="fill:#fff">${Math.round(x.hours)}</text>` : ''}<text x="${cx}" y="${Hh - 9}" font-size="12" text-anchor="middle">${esc(x.label)}</text>`
+          : `<text x="${cx}" y="${Hh - 26}" font-size="${fs}" text-anchor="middle">${esc(x.label)}</text><text x="${cx}" y="${Hh - 10}" font-size="${fs}" font-weight="700" text-anchor="middle" style="fill:#6f6a5f">${Math.round(x.hours)}</text>`}</g>`;
+    });
+    return `<svg class="chart" viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Horas de ayuno: ${items.map(x => x.label + ' ' + Math.round(x.hours) + ' de ' + Math.round(x.goal) + ' h').join(', ')}">${g}</svg>`;
+  }
+  function vHoras() {
+    const t = now(), c = new Date(t); if (!statM) statM = { y: c.getFullYear(), m: c.getMonth() };
+    const ms = E.monthStat(D, statM.y, statM.m, t), isNow = statM.y === c.getFullYear() && statM.m === c.getMonth();
+    const pv = new Date(statM.y, statM.m - 1, 1), hasPrev = E.monthStat(D, pv.getFullYear(), pv.getMonth(), t).weeks.length > 0;
+    const wItems = ms.weeks.map((w, i) => ({ k: 'w:' + w.key, label: 'Sem ' + (i + 1) + (w.partial ? '*' : ''), hours: w.hours, goal: w.goal, ok: w.ok, partial: w.partial, w }));
+    const mItems = n => E.monthsStat(D, t, n).map(x => ({ k: 'm:' + x.y + '-' + x.m, label: MES3(x.m), hours: x.hours, goal: x.goal, ok: x.ok, m: x }));
+    const m6 = mItems(6), m12 = mItems(12);
+    const sel = [].concat(wItems, m6, m12).find(x => x.k === statSel);
+    let det = '<p class="muted">Toca una barra para ver el detalle.</p>';
+    if (sel && sel.w) {
+      const fs = D.history.filter(h => h.startTs >= sel.w.wk && h.startTs < sel.w.wk + 7 * DAY);
+      det = `<b>Semana del ${fmtD(sel.w.wk)}</b><p style="margin:4px 0">Real <b>${fh(sel.hours)} h</b> de <b>${fh(sel.goal)} h</b> de meta ${sel.ok ? '🟩' : '🟧'}</p>${fs.length ? fs.map(h => `<div class="hist"><span>${fmtDT(h.startTs)}</span><span>${fh(h.actualH)} h de ${h.plannedH} h ${h.completed ? '✅' : '▫️'}</span></div>`).join('') : '<p class="muted">Sin ayunos terminados esta semana.</p>'}`;
+    } else if (sel && sel.m) {
+      const ok = sel.m.weeks.filter(w => w.ok).length;
+      det = `<b>${esc(MESES[sel.m.m])} ${sel.m.y}</b><p style="margin:4px 0">Real <b>${fh(sel.hours)} h</b> de <b>${fh(sel.goal)} h</b> de meta ${sel.ok ? '🟩' : '🟧'}${sel.goal > 0 ? ' · ' + Math.round(sel.hours / sel.goal * 100) + '%' : ''}</p><p class="muted" style="margin:0">Semanas cumplidas: ${ok} de ${sel.m.weeks.length}</p>`;
+    }
+    const nav = `<div class="row nw" style="justify-content:space-between;align-items:center"><button class="mini" data-act="statPrev" ${hasPrev ? '' : 'disabled'} aria-label="Mes anterior">◀</button><h2 style="margin:0;text-align:center">${esc(MESES[statM.m].replace(/^./, x => x.toUpperCase()))} ${statM.y}</h2><button class="mini" data-act="statNext" ${isNow ? 'disabled' : ''} aria-label="Mes siguiente">▶</button></div>`;
+    return `<div class="card">${nav}<p class="muted" style="text-align:center;margin:4px 0">${ms.weeks.length ? `Real <b>${fh(ms.hours)} h</b> de <b>${fh(ms.goal)} h</b> de meta · ${Math.round(ms.pct)}%` : 'Sin datos este mes.'}</p>
+      ${ms.weeks.length ? barsSVG(wItems, true) : ''}<p class="muted">Número dentro = horas reales · arriba = % de la meta · línea punteada = meta · 🟩 cumplió 🟧 no · * semana en curso (las semanas se cuentan por su jueves).</p></div>
+    <div class="card"><h3 style="margin-top:0">Detalle</h3>${det}</div>
+    <div class="card"><h3 style="margin-top:0">Últimos 6 meses</h3>${barsSVG(m6, true)}</div>
+    <div class="card"><h3 style="margin-top:0">Últimos 12 meses</h3>${barsSVG(m12, false)}<p class="muted">Arriba el % de la meta; abajo el mes y sus horas.</p></div>`;
+  }
+
   function refreshPlanLive() {
     const days = planView();
     days.forEach((d, i) => { const f = E.finCalc(d); [['h', pad(f.h)], ['m', pad(f.m)], ['dia', f.dia ? '+' + f.dia : '0']].forEach(([k, v]) => { const el = document.getElementById('fin-' + k + '-' + i); if (el) el.textContent = v; }); });
@@ -312,7 +390,12 @@
     const st = E.status(D, now()), rb = $('#ringBox'); if (!rb) return;
     rb.innerHTML = ringSVG(st); $('#stTxt').textContent = stateText(st); $('#stTxt').className = 'status' + (st.overdue ? ' red' : '');
     $('#ringMsg').textContent = ringMsg(st);
-    $('#nextTxt').textContent = st.phase === 'eating' ? 'Próximo ayuno: ' + fmtDT(st.nextStartTs) + ' (' + st.nextHours + ' h)' : (st.overdue ? 'Terminaba ' : 'Termina ') + fmtDT(st.endTs) + ' · ayuno de ' + st.hours + ' h';
+    $('#nextTxt').textContent = st.phase === 'eating' ? 'Próximo ayuno: ' + fmtDT(st.nextStartTs) + ' (' + st.nextHours + ' h)' : (st.overdue ? 'Terminaba ' : 'Termina ') + fmtDT(st.endTs) + ' · ayuno de ' + st.hours + ' h' + progBadge();
+  }
+  function progBadge() {
+    const c = D.cur; if (!c || c.phase !== 'fasting' || !E.progOn(D)) return '';
+    const di = E.dayIdx(c.startTs), x = D.plan.prog.days.includes(di) ? c.hours - D.plan.days[di].hours : 0;
+    return x > 0 ? ' · ⬆ +' + x + ' h progresivo' : '';
   }
   function stagesModal() {
     const st = E.status(D, now()), cur = st.phase === 'fasting' ? st.stage : -1;
@@ -448,6 +531,10 @@
     else if (a === 'startFirst') startModal();
     else if (a === 'startOk') { const t = fromInput(dtGet('fsIn')); if (t == null) return toast('Indica una hora válida.'); const r = E.startFirst(D, t, now()); if (r.error) return toast(r.error); if (!D.cur) toast('Tu plan no tiene días con ayuno.'); else if (r.scheduled) toast('Ayuno programado: empezará ' + fmtDT(D.cur.nextStartTs)); save(); closeModal(); tab = 'ayuno'; render(); }
     else if (a === 'preset') { const h = +b.dataset.h, u = E.unlocks(D); if (h > u.maxHours) return toast(h === 36 ? 'Se desbloquea al completar un ayuno de 24 h al 100%.' : h === 48 ? 'Se desbloquea al completar un ayuno de 36 h al 100%.' : 'Aún bloqueado.'); D.plan.days.forEach(d => d.hours = h); save(); render(); toast('Todos los días quedaron en ' + h + ' h.'); }
+    else if (a.startsWith('prog')) progAct(a, b);
+    else if (a === 'statSel') { statSel = statSel === b.dataset.k ? null : b.dataset.k; render(); }
+    else if (a === 'statPrev') { statM = { y: new Date(statM.y, statM.m - 1, 1).getFullYear(), m: new Date(statM.y, statM.m - 1, 1).getMonth() }; statSel = null; render(); }
+    else if (a === 'statNext') { const x = new Date(statM.y, statM.m + 1, 1); statM = { y: x.getFullYear(), m: x.getMonth() }; statSel = null; render(); }
     else if (a === 'planEdit') { editPlan = D.plan.days.map(x => Object.assign({}, x)); render(); }
     else if (a === 'planCancel') { editPlan = null; render(); }
     else if (a === 'planSave') planSave();
@@ -456,7 +543,9 @@
     else if (a === 'endPlan') dtSet('endIn', b.dataset.v);
     else if (a === 'finishOk') {
       const t = fromInput(dtGet('endIn')); if (t == null) return toast('Indica una hora válida.'); const before = E.prizesAvailable(D);
+      const prog = D.cur && D.cur.phase === 'fasting' && progBadge() !== '';
       const r = E.finishFast(D, t, now()); if (r.error) return toast(r.error); save(); closeModal(); banners = []; render(); scheduleSystem();
+      if (prog && r.completed) return toast('⬆ ¡Ayuno progresivo cumplido! Si cumples también el otro día, la próxima semana sube.');
       toast(r.completed ? (E.prizesAvailable(D) > before ? '🎁 ¡Completaste tu meta semanal! Ganaste un premio.' : '✅ ¡Ayuno completado al 100%!') : 'Ayuno terminado (no llegó al 100% de las horas).');
     }
     else if (a === 'adjStart') adjModal();
@@ -541,6 +630,7 @@
   function live() { if (tab === 'ayuno') liveAyuno(); }
   function loop() {
     const ev = E.tick(D, now());
+    if (E.snapGoal(D, now())) save();
     if (ev.length) { save(); ev.forEach(fireAlert); scheduleSystem(); if (tab === 'inicio' || tab === 'ayuno') render(); }
     live();
   }

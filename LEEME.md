@@ -11,6 +11,10 @@ App de ayuno intermitente (PWA instalable). Tus datos (ayunos, peso, premios) se
 ## Avisos con la app cerrada
 Los avisos (mensaje y/o sonido) funcionan con la app abierta. Con la app cerrada se intenta usar avisos del sistema, pero es "mejor esfuerzo": en **iPhone puede no funcionar**, así que conviene dejar la app abierta. Activa o desactiva mensaje y sonido en **Datos**.
 
+## Horas (estadísticas) y ayuno progresivo
+- **Horas** 📊: barras de horas reales por semana del mes, últimos 6 y últimos 12 meses (verde = cumplió la meta, naranja = no). Las semanas se asignan al mes de su jueves. La meta de cada semana se guarda para que cambiar el plan no altere el historial.
+- **Plan → Ayuno progresivo**: 1 o 2 días suben (por defecto 1 h) cada semana si cumpliste esos ayunos; si no, se repite. Tope editable (24 h por defecto, según lo desbloqueado).
+
 ## Respaldo
 En **Datos → Exportar respaldo** se descarga un archivo `.json` (envíalo a tu correo o nube). Para recuperar: **Datos → Restaurar**. La app avisa si pasan 6 días sin respaldo. El sonido propio no va en el respaldo.
 Opcional: marca «Proteger el respaldo con contraseña» para cifrarlo (si la olvidas, no se puede abrir). Al restaurar se guarda una copia previa y aparece «Deshacer la última restauración». Si los datos guardados se dañan, la app guarda una copia aparte y avisa.
