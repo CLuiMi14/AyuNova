@@ -1,7 +1,7 @@
 /* AyuNova - pantallas. La lógica está en engine.js. Datos solo en este dispositivo (localStorage + IndexedDB). */
 (function () {
   'use strict';
-  const E = window.Engine, H = E.H, DAY = E.DAY, APP_VERSION = '1.1.1';
+  const E = window.Engine, H = E.H, DAY = E.DAY, APP_VERSION = '1.1.2';
   const KEY = 'ayunova:data', KEY_LIB = 'ayunova:premios', KEY_UNDO = 'ayunova:antes-restaurar', KEY_PIN = 'ayunova:pin', KEY_WAIT = 'ayunova:pin-espera', KEY_BAD = 'ayunova:danado:';
   const DAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
   const now = () => Date.now();
@@ -10,7 +10,7 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmtHMS = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return Math.floor(s / 3600) + ':' + pad(s % 3600 / 60) + ':' + pad(s % 60); };
   const fmtHM = ms => { const m = Math.max(0, Math.floor(ms / 60000)); return Math.floor(m / 60) + ':' + pad(m % 60); };
-  const fmtDT = ts => new Date(ts).toLocaleString('es-CL', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const fmtDT = ts => new Date(ts).toLocaleString('es-CL', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
   const fmtD = ts => new Date(ts).toLocaleDateString('es-CL', { day: 'numeric', month: 'short', year: 'numeric' });
   const toInput = ts => { const d = new Date(ts); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes()); };
   const fromInput = v => { const t = new Date(v).getTime(); return isNaN(t) ? null : t; };
@@ -332,7 +332,7 @@
   }
   function startModal() {
     modal(`<h2>Comenzar ayuno</h2><p class="muted">¿Desde qué hora estás ayunando? (la hora en que terminaste de comer)</p><label for="fsIn">Hora de inicio</label>
-      ${dtField('fsIn', toInput(now()))}<div class="row" style="margin-top:12px"><button class="primary" data-act="startOk">Comenzar</button><button data-act="closeModal">Cancelar</button></div>`);
+      ${dtField('fsIn', toInput(now()))}<div id="fsWarn" class="banner info" hidden style="margin-top:8px">⚠️ Ojo: estás programando un ayuno a futuro. Quedará en espera y empezará solo a esa hora.</div><div class="row" style="margin-top:12px"><button class="primary" data-act="startOk">Comenzar</button><button data-act="closeModal">Cancelar</button></div>`);
   }
 
   /* ---------- PESO ---------- */
@@ -446,7 +446,7 @@
     else if (a === 'closeBanner') { banners.splice(+b.dataset.i, 1); renderBanners(); }
     else if (a === 'closeModal') closeModal();
     else if (a === 'startFirst') startModal();
-    else if (a === 'startOk') { const t = fromInput(dtGet('fsIn')); if (t == null) return toast('Indica una hora válida.'); const r = E.startFirst(D, t, now()); if (r.error) return toast(r.error); if (!D.cur) toast('Tu plan no tiene días con ayuno.'); save(); closeModal(); tab = 'ayuno'; render(); }
+    else if (a === 'startOk') { const t = fromInput(dtGet('fsIn')); if (t == null) return toast('Indica una hora válida.'); const r = E.startFirst(D, t, now()); if (r.error) return toast(r.error); if (!D.cur) toast('Tu plan no tiene días con ayuno.'); else if (r.scheduled) toast('Ayuno programado: empezará ' + fmtDT(D.cur.nextStartTs)); save(); closeModal(); tab = 'ayuno'; render(); }
     else if (a === 'preset') { const h = +b.dataset.h, u = E.unlocks(D); if (h > u.maxHours) return toast(h === 36 ? 'Se desbloquea al completar un ayuno de 24 h al 100%.' : h === 48 ? 'Se desbloquea al completar un ayuno de 36 h al 100%.' : 'Aún bloqueado.'); D.plan.days.forEach(d => d.hours = h); save(); render(); toast('Todos los días quedaron en ' + h + ' h.'); }
     else if (a === 'planEdit') { editPlan = D.plan.days.map(x => Object.assign({}, x)); render(); }
     else if (a === 'planCancel') { editPlan = null; render(); }
@@ -517,6 +517,7 @@
   });
   document.addEventListener('change', async ev => {
     const t = ev.target;
+    if (t.id && t.id.startsWith('fsIn_')) { const w = $('#fsWarn'); if (w) w.hidden = !(fromInput(dtGet('fsIn')) > now()); return; }
     if (t.id === 'aBan') { D.settings.alertBanner = t.checked; save(); }
     else if (t.id === 'aSnd') { D.settings.alertSound = t.checked; save(); }
     else if (t.id === 'tone') { D.settings.tone = t.value; save(); playSound({ tone: t.value, useCustom: false }); }

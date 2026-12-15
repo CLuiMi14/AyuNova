@@ -55,7 +55,11 @@
     d.cur = n ? { phase: 'eating', startTs, nextStartTs: n.startTs, nextHours: n.hours, nextSlotDate: n.dateTs } : null;
   }
   function startFirst(d, startTs, now) {
-    if (startTs > now) return { error: 'La hora de inicio no puede estar en el futuro.' };
+    if (startTs > now) { // inicio programado a futuro: queda en espera y arranca solo a esa hora
+      const p = d.plan.days[dayIdx(startTs)], n = p.hours > 0 ? { startTs, hours: p.hours, dateTs: startOfDay(startTs) } : nextSlot(d.plan, startTs);
+      d.cur = n ? { phase: 'eating', startTs: now, nextStartTs: n.startTs, nextHours: n.hours, nextSlotDate: n.dateTs } : null;
+      return { ok: true, scheduled: true };
+    }
     beginAt(d, startTs); return { ok: true };
   }
   const plannedEnd = cur => cur.startTs + cur.hours * H;
