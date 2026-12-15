@@ -1,8 +1,8 @@
 /* AyuNova - pantallas. La lógica está en engine.js. Datos solo en este dispositivo (localStorage + IndexedDB). */
 (function () {
   'use strict';
-  const E = window.Engine, H = E.H, DAY = E.DAY, APP_VERSION = '1.0.0';
-  const KEY = 'ayunova:data', KEY_LIB = 'ayunova:premios';
+  const E = window.Engine, H = E.H, DAY = E.DAY, APP_VERSION = '1.1.0';
+  const KEY = 'ayunova:data', KEY_LIB = 'ayunova:premios', KEY_UNDO = 'ayunova:antes-restaurar', KEY_PIN = 'ayunova:pin', KEY_WAIT = 'ayunova:pin-espera', KEY_BAD = 'ayunova:danado:';
   const DAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
   const now = () => Date.now();
   const $ = s => document.querySelector(s);
@@ -17,13 +17,46 @@
   const num = v => { const n = parseFloat(String(v).replace(',', '.')); return isNaN(n) ? null : n; };
 
   /* ---------- datos ---------- */
-  let D;
+  let D, badRaw = null, badCopied = false;
+  // Si los datos guardados están dañados no se pierden: se copian aparte, se avisa y se ofrece descargarlos.
   function load() {
-    try { const raw = localStorage.getItem(KEY); D = raw ? E.migrate(JSON.parse(raw), now()) : E.defaultData(now()); }
-    catch (e) { D = E.defaultData(now()); }
+    let raw = null;
+    try { raw = localStorage.getItem(KEY); } catch (e) {}
+    if (!raw) { D = E.defaultData(now()); return; }
+    try { D = E.migrate(JSON.parse(raw), now()); }
+    catch (e) {
+      badRaw = raw; D = E.defaultData(now());
+      try { localStorage.setItem(KEY_BAD + now(), raw); badCopied = true; } catch (e2) { badCopied = false; }
+    }
   }
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(D)); } catch (e) { toast('No se pudo guardar: el almacenamiento está lleno.'); } }
+  function save() {
+    if (badRaw && !badCopied) return; // no pisar datos dañados que no se pudieron copiar: primero hay que descargarlos
+    try { localStorage.setItem(KEY, JSON.stringify(D)); } catch (e) { toast('No se pudo guardar: el almacenamiento está lleno.'); }
+  }
+  const lsKeys = () => { const k = []; for (let i = 0; i < localStorage.length; i++) k.push(localStorage.key(i)); return k; };
+  function getJSON(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
+  function download(blob, name) { const url = URL.createObjectURL(blob), l = document.createElement('a'); l.href = url; l.download = name; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000); }
   load();
+
+  /* ---------- cifrado (PIN y respaldo protegido) ---------- */
+  const hasCrypto = !!(window.crypto && crypto.subtle && window.isSecureContext !== false);
+  function b64(buf) { const a = new Uint8Array(buf); let s = ''; for (let i = 0; i < a.length; i += 8192) s += String.fromCharCode.apply(null, a.subarray(i, i + 8192)); return btoa(s); }
+  const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  const pwKey = (pw, usage) => crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, usage);
+  async function pinHash(pin, salt, iter) { return b64(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: iter }, await pwKey(pin, ['deriveBits']), 256)); }
+  async function aesKey(pw, salt, iter) { return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: iter }, await pwKey(pw, ['deriveKey']), { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']); }
+  const getPin = () => hasCrypto ? getJSON(KEY_PIN) : null;
+  async function setPin(pin) { const salt = crypto.getRandomValues(new Uint8Array(16)), iter = 150000; localStorage.setItem(KEY_PIN, JSON.stringify({ salt: b64(salt), iter, hash: await pinHash(pin, salt, iter) })); }
+  async function checkPin(pin) { const p = getPin(); return !p || (await pinHash(pin, unb64(p.salt), p.iter)) === p.hash; }
+  async function encryptText(text, pw) {
+    const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12)), iter = 250000;
+    const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await aesKey(pw, salt, iter), new TextEncoder().encode(text));
+    return { app: 'AyuNova', cifrado: 1, alg: 'AES-GCM 256 + PBKDF2-SHA256', iter, salt: b64(salt), iv: b64(iv), datos: b64(ct) };
+  }
+  async function decryptJSON(j, pw) {
+    const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(j.iv) }, await aesKey(pw, unb64(j.salt), j.iter), unb64(j.datos));
+    return JSON.parse(new TextDecoder().decode(pt));
+  }
 
   let lib = null; // biblioteca de premios
   function loadLib() {
@@ -85,6 +118,7 @@
   }
   function renderBanners() {
     const el = $('#banners'); let h = banners.map((b, i) => `<div class="banner alert" role="alert">🚩<div style="flex:1"><b>${esc(b.t)}</b>${esc(b.b)}</div><button data-act="closeBanner" data-i="${i}">OK</button></div>`).join('');
+    if (badRaw) h += `<div class="banner alert" role="alert">⚠️<div style="flex:1"><b>Tus datos guardados estaban dañados</b>${badCopied ? 'Se guardó una copia aparte. ' : 'No se pudo copiar: descárgalos antes de seguir. '}Descarga la copia y restaura tu último respaldo en Datos.</div><button data-act="dlBad">Descargar</button>${badCopied ? '<button data-act="okBad">OK</button>' : ''}</div>`;
     const since = now() - (D.lastBackup || D.createdTs);
     if (since >= 6 * DAY) h += `<div class="banner info">💾<div style="flex:1"><b>Respaldo pendiente</b>Han pasado ${Math.floor(since / DAY)} días sin respaldar tus datos.</div><button data-act="goto" data-tab="datos">Ir</button></div>`;
     el.innerHTML = h;
@@ -92,15 +126,61 @@
 
   /* ---------- navegación ---------- */
   const TABS = [['inicio', '🏠', 'Inicio'], ['plan', '📅', 'Plan'], ['ayuno', '⏱️', 'Ayuno'], ['peso', '⚖️', 'Peso'], ['premios', '🎁', 'Premios'], ['datos', '⚙️', 'Datos']];
-  let tab = 'inicio', editPlan = null, pesoRange = 30;
+  let tab = 'inicio', editPlan = null, pesoRange = 30, locked = false;
   function renderNav() { $('#nav').innerHTML = TABS.map(t => `<button data-act="goto" data-tab="${t[0]}" class="${tab === t[0] ? 'sel' : ''}" aria-label="${t[2]}"><span>${t[1]}</span>${t[2]}</button>`).join(''); }
   function render() {
     document.documentElement.dataset.theme = D.settings.theme;
+    if (locked) { $('#view').innerHTML = ''; return renderLock(); }
     renderNav(); renderBanners();
     const v = $('#view'); v.innerHTML = ({ inicio: vInicio, plan: vPlan, ayuno: vAyuno, peso: vPeso, premios: vPremios, datos: vDatos })[tab]();
     if (tab === 'plan') refreshPlanLive();
     live();
   }
+  /* ---------- ayuda (botón i) ---------- */
+  const HELP = {
+    inicio: 'Ves la frase del día, el estado de tu ayuno y tu avance de la semana. «Elegir ayuno» pone las mismas horas todos los días.',
+    plan: 'Define para cada día la hora de inicio y cuántas horas ayunas. El fin se calcula solo. Toca ✏ Editar para cambiarlo.',
+    ayuno: 'El reloj muestra cuánto llevas y cuánto falta. Si te pasas aparece una bandera roja: toca «Terminar ayuno» e indica la hora real. «ⓘ Etapas» explica cada fase.',
+    peso: 'Anota peso, cintura y cadera. El IMC usa tu altura (en Datos). ✏ corrige un registro y ✕ lo borra.',
+    premios: 'Cada semana que cumples el 100% de tus horas ganas 1 premio. Elige una categoría y canjéalo; los que no uses se acumulan.',
+    datos: 'Tu altura, alertas, sonido, PIN opcional, respaldo y apariencia. Respalda cada semana: tus datos solo viven en este teléfono.'
+  };
+  function helpModal() {
+    const name = (TABS.find(t => t[0] === tab) || [])[2] || '';
+    modal(`<h2>ⓘ ${esc(name)}</h2><p>${esc(HELP[tab] || '')}</p>
+      <h3>Sobre AyuNova</h3><p class="muted">Versión ${APP_VERSION} · formato de datos v${E.VERSION}. Tus datos (ayunos, peso, medidas) se guardan solo en este dispositivo y no se envían a ningún servidor. Solo se descarga la lista de premios.</p>
+      <p class="muted">⚕ El ayuno no es adecuado para todas las personas. Consulta a tu médico, sobre todo si tomas medicamentos, tienes una condición de salud, estás embarazada o en lactancia. Etapas basadas en Healthline y Mindbodygreen (aproximadas).</p>
+      <button class="fld primary" data-act="closeModal">Entendido</button>`);
+  }
+
+  /* ---------- bloqueo con PIN (opcional) ---------- */
+  let pinBuf = '', hiddenAt = 0;
+  function lockNow() { if (!getPin()) return; locked = true; pinBuf = ''; closeModal(); render(); }
+  function renderLock(msg) {
+    const el = $('#lock'); el.hidden = false;
+    const n = Math.max(4, pinBuf.length);
+    el.innerHTML = `<div class="lockbox"><div class="brand">AyuNova</div><p>🔒 Ingresa tu PIN</p><div class="dots" aria-live="polite">${Array.from({ length: n }, (_, i) => i < pinBuf.length ? '●' : '○').join(' ')}</div>
+      <p class="muted lockmsg">${esc(msg || '')}</p><div class="keypad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(k => `<button data-act="pk" data-k="${k}">${k}</button>`).join('')}<button data-act="pkDel" aria-label="Borrar">⌫</button><button data-act="pk" data-k="0">0</button><button class="primary" data-act="pkOk" aria-label="Entrar">OK</button></div>
+      <button class="link" data-act="pkForgot">Olvidé mi PIN</button></div>`;
+  }
+  async function tryPin() {
+    const wait = +(localStorage.getItem(KEY_WAIT) || 0);
+    if (now() < wait) { pinBuf = ''; return renderLock('Demasiados intentos. Espera ' + Math.ceil((wait - now()) / 1000) + ' s.'); }
+    if (pinBuf.length < 4) return renderLock('El PIN tiene de 4 a 6 números.');
+    const ok = await checkPin(pinBuf); pinBuf = '';
+    if (ok) { localStorage.removeItem('ayunova:pin-fallos'); locked = false; $('#lock').hidden = true; $('#lock').innerHTML = ''; return render(); }
+    const fails = +(localStorage.getItem('ayunova:pin-fallos') || 0) + 1; localStorage.setItem('ayunova:pin-fallos', fails);
+    if (fails >= 5) localStorage.setItem(KEY_WAIT, now() + 30000 * (fails - 4));
+    renderLock(fails >= 5 ? 'PIN incorrecto. Espera ' + 30 * (fails - 4) + ' s.' : 'PIN incorrecto.');
+  }
+  function pinModal(change) {
+    modal(`<h2>${change ? 'Cambiar' : 'Activar'} PIN</h2><p class="muted">Elige un PIN de 4 a 6 números. Anótalo en un lugar seguro: si lo olvidas, solo podrás borrar los datos y restaurar un respaldo.</p>
+      <label for="pin1">Nuevo PIN</label><input type="password" id="pin1" inputmode="numeric" maxlength="6" autocomplete="new-password" class="fld">
+      <label for="pin2">Repite el PIN</label><input type="password" id="pin2" inputmode="numeric" maxlength="6" autocomplete="new-password" class="fld">
+      <div class="row" style="margin-top:12px"><button class="primary" data-act="pinSave">Guardar PIN</button><button data-act="closeModal">Cancelar</button></div>`);
+  }
+  function wipeAll() { lsKeys().filter(k => k && k.startsWith('ayunova:') && k !== KEY_LIB).forEach(k => localStorage.removeItem(k)); idbDel('sound').catch(() => {}); badRaw = null; load(); hasCustom = false; tab = 'inicio'; }
+
   function toast(t) { const el = $('#toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, 3500); }
   function modal(html) { const m = $('#modal'); m.className = 'modal'; m.innerHTML = `<div class="sheet">${html}</div>`; m.hidden = false; }
   function closeModal() { $('#modal').hidden = true; $('#modal').innerHTML = ''; }
@@ -249,7 +329,7 @@
     g += `<text x="${L}" y="${Hh - 8}" font-size="10">${new Date(t0).toLocaleDateString('es-CL', { day: 'numeric', month: 'short' })}</text><text x="${W - R}" y="${Hh - 8}" font-size="10" text-anchor="end">${new Date(t1).toLocaleDateString('es-CL', { day: 'numeric', month: 'short' })}</text>`;
     g += `<polyline fill="none" stroke="#2e7d4f" stroke-width="2.5" points="${p.map(x => X(x.ts).toFixed(1) + ',' + Y(x.v).toFixed(1)).join(' ')}"/>`;
     g += p.map(x => `<circle cx="${X(x.ts).toFixed(1)}" cy="${Y(x.v).toFixed(1)}" r="3.5" fill="#e8913a"/>`).join('');
-    const last = p[p.length - 1]; g += `<text x="${W - R}" y="15" font-size="12" font-weight="700" text-anchor="end">${last.v} ${unit}</text>`;
+    const last = p[p.length - 1]; g += `<text x="${W - R}" y="15" font-size="12" font-weight="700" text-anchor="end">${esc(last.v)} ${unit}</text>`;
     return `<svg class="chart" viewBox="0 0 ${W} ${Hh}" role="img" aria-label="${title}">${g}</svg>`;
   }
   function vPeso() {
@@ -259,7 +339,13 @@
       <p class="muted">${D.profile.alturaCm ? 'IMC se calcula con tu altura: ' + D.profile.alturaCm + ' cm.' : 'Anota tu altura en Datos para calcular el IMC.'}</p><button class="primary fld" data-act="addW">Guardar registro</button></div>
     <div class="card"><div class="ranges">${ranges.map(r => `<button data-act="range" data-d="${r[0]}" class="${pesoRange === r[0] ? 'sel' : ''}" style="padding:6px 4px;min-height:38px">${r[1]}</button>`).join('')}</div></div>
     <div class="card">${lineChart('Peso', 'kg', w.map(x => ({ ts: x.ts, v: x.peso })), pesoRange)}<div style="height:10px"></div>${lineChart('Cintura', 'cm', w.map(x => ({ ts: x.ts, v: x.cintura })), pesoRange)}<div style="height:10px"></div>${lineChart('Cadera', 'cm', w.map(x => ({ ts: x.ts, v: x.cadera })), pesoRange)}</div>
-    <div class="card"><h3 style="margin-top:0">Historial</h3>${w.length ? w.slice().reverse().map(x => `<div class="hist"><span>${fmtD(x.ts)}</span><span>${x.peso} kg${x.cintura != null ? ' · cint. ' + x.cintura : ''}${x.cadera != null ? ' · cad. ' + x.cadera : ''}${x.imc ? ' · IMC ' + x.imc : ''}</span><button data-act="delW" data-id="${esc(x.id)}" aria-label="Borrar" style="min-height:30px;padding:0 8px">✕</button></div>`).join('') : '<p class="muted">Aún no hay registros.</p>'}</div>`;
+    <div class="card"><h3 style="margin-top:0">Historial</h3>${w.length ? w.slice().reverse().map(x => `<div class="hist"><span>${fmtD(x.ts)}</span><span style="flex:1;text-align:right">${esc(x.peso)} kg${x.cintura != null ? ' · cint. ' + esc(x.cintura) : ''}${x.cadera != null ? ' · cad. ' + esc(x.cadera) : ''}${x.imc ? ' · IMC ' + esc(x.imc) : ''}</span><button data-act="editW" data-id="${esc(x.id)}" aria-label="Editar" class="mini">✏</button><button data-act="delW" data-id="${esc(x.id)}" aria-label="Borrar" class="mini">✕</button></div>`).join('') : '<p class="muted">Aún no hay registros.</p>'}</div>`;
+  }
+
+  function editWModal(x) {
+    modal(`<h2>Editar registro</h2><label for="eDate">Fecha</label><input type="date" id="eDate" class="fld" value="${toInput(x.ts).slice(0, 10)}">
+      <div class="row nw"><div><label for="ePeso">Peso (kg)</label><input id="ePeso" inputmode="decimal" class="fld" value="${esc(x.peso)}"></div><div><label for="eCin">Cintura (cm)</label><input id="eCin" inputmode="decimal" class="fld" value="${esc(x.cintura == null ? '' : x.cintura)}"></div><div><label for="eCad">Cadera (cm)</label><input id="eCad" inputmode="decimal" class="fld" value="${esc(x.cadera == null ? '' : x.cadera)}"></div></div>
+      <p class="muted">El IMC se recalcula con tu altura actual.</p><div class="row" style="margin-top:12px"><button class="primary" data-act="saveW" data-id="${esc(x.id)}">Guardar</button><button data-act="closeModal">Cancelar</button></div>`);
   }
 
   /* ---------- PREMIOS ---------- */
@@ -278,7 +364,7 @@
   let hasCustom = false;
   function vDatos() {
     const s = D.settings, notifOk = 'Notification' in window ? Notification.permission : 'no disponible';
-    return `<div class="card"><h2>Mis datos</h2><div class="row nw"><div><label for="alt">Altura (cm)</label><input id="alt" inputmode="numeric" class="fld" value="${D.profile.alturaCm || ''}"></div><div><label for="edad">Edad</label><input id="edad" inputmode="numeric" class="fld" value="${D.profile.edad || ''}"></div></div><button class="fld primary" style="margin-top:10px" data-act="saveProfile">Guardar</button></div>
+    return `<div class="card"><h2>Mis datos</h2><div class="row nw"><div><label for="alt">Altura (cm)</label><input id="alt" inputmode="numeric" class="fld" value="${esc(D.profile.alturaCm || '')}"></div><div><label for="edad">Edad</label><input id="edad" inputmode="numeric" class="fld" value="${esc(D.profile.edad || '')}"></div></div><button class="fld primary" style="margin-top:10px" data-act="saveProfile">Guardar</button></div>
     <div class="card"><h2>Alertas</h2><label style="color:var(--text);font-size:15px"><input type="checkbox" id="aBan" ${s.alertBanner ? 'checked' : ''}> Mensaje en pantalla</label><label style="color:var(--text);font-size:15px"><input type="checkbox" id="aSnd" ${s.alertSound ? 'checked' : ''}> Sonido</label>
       <p class="muted">Se avisa al llegar la hora de iniciar y al pasar la hora de término.</p>
       <h3>Sonido</h3><label><input type="radio" name="snd" value="app" ${!s.useCustom ? 'checked' : ''}> Sonido de la app</label>
@@ -289,19 +375,54 @@
       <div class="row" style="margin-top:8px"><button data-act="testSound">🔊 Probar sonido</button><button data-act="testAlert">🚩 Probar alerta</button></div></div>
     <div class="card"><h2>Avisos del sistema</h2><p class="muted">Intento de avisarte con la app cerrada (mejor esfuerzo). Estado: <b>${notifOk}</b>.</p><button class="fld" data-act="notif">${s.notif ? 'Desactivar' : 'Activar'} avisos del sistema</button>
       <p class="muted">⚠ En iPhone, y con la app cerrada, los avisos pueden no llegar. Lo más seguro es dejar AyuNova abierta (puedes apagar la pantalla). En Android suelen funcionar mientras el navegador siga activo.</p></div>
+    <div class="card"><h2>Bloqueo con PIN</h2><p class="muted">Opcional. Pide un PIN de 4 a 6 números al abrir AyuNova y al volver tras 1 minuto fuera. Evita que otra persona vea tus datos en la app, pero no los cifra dentro del teléfono. Si lo olvidas, solo podrás borrar y restaurar un respaldo.</p>
+      ${!hasCrypto ? '<p class="muted">Este navegador no permite usar PIN.</p>' : getPin() ? '<div class="row"><button data-act="pinChange">🔑 Cambiar PIN</button><button class="danger" data-act="pinOff">Quitar PIN</button></div><p class="muted">Estado: <b>activado</b>.</p>' : '<button class="fld" data-act="pinOn">🔒 Activar PIN</button><p class="muted">Estado: <b>desactivado</b>.</p>'}</div>
     <div class="card"><h2>Respaldo</h2><p class="muted">Último respaldo: ${D.lastBackup ? fmtDT(D.lastBackup) : 'nunca'}. Tus datos solo existen en este teléfono: respalda cada semana (te avisamos a los 6 días).</p>
+      ${hasCrypto ? `<label style="color:var(--text);font-size:15px"><input type="checkbox" id="encChk" ${encOn ? 'checked' : ''}> Proteger el respaldo con contraseña</label>
+      ${encOn ? `<input type="password" id="encPw" class="fld" placeholder="Contraseña (mínimo 6 caracteres)" autocomplete="new-password" value="${esc(encPw)}"><p class="muted">Sin esta contraseña el respaldo no se puede abrir: anótala.</p>` : '<p class="muted">Sin contraseña, el archivo (con tu peso y medidas) se puede leer con cualquier editor de texto.</p>'}` : ''}
       <div class="row"><button class="primary" data-act="export">⬇ Exportar respaldo</button><button data-act="share">📤 Enviar…</button></div>
-      <label for="impF">Restaurar desde un archivo</label><input type="file" id="impF" accept="application/json,.json" class="fld"></div>
+      <label for="impF">Restaurar desde un archivo</label><input type="file" id="impF" accept="application/json,.json" class="fld">
+      ${getJSON(KEY_UNDO) ? `<button class="fld" style="margin-top:8px" data-act="undoImport">↩ Deshacer la última restauración (${fmtDT(getJSON(KEY_UNDO).ts)})</button>` : ''}</div>
     <div class="card"><h2>Apariencia</h2><select id="theme" class="fld"><option value="auto" ${s.theme === 'auto' ? 'selected' : ''}>Automático</option><option value="light" ${s.theme === 'light' ? 'selected' : ''}>Claro</option><option value="dark" ${s.theme === 'dark' ? 'selected' : ''}>Oscuro</option></select></div>
-    <div class="card"><h2>Acerca de</h2><p class="muted">AyuNova ${APP_VERSION} · formato de datos v${E.VERSION}. Tus datos no se envían a ningún servidor; solo se descarga la lista de premios. El ayuno no es adecuado para todas las personas: consulta a tu médico, sobre todo si tomas medicamentos o tienes una condición de salud.</p><button class="danger fld" data-act="wipe">Borrar todos mis datos</button></div>`;
+    <div class="card"><h2>Acerca de</h2><p class="muted">AyuNova ${APP_VERSION} · formato de datos v${E.VERSION}. Protección contra borrado automático del navegador: <b>${persisted == null ? 'desconocido' : persisted ? 'sí' : 'no'}</b>. Tus datos no se envían a ningún servidor; solo se descarga la lista de premios. El ayuno no es adecuado para todas las personas: consulta a tu médico, sobre todo si tomas medicamentos o tienes una condición de salud.</p><button class="danger fld" data-act="wipe">Borrar todos mis datos</button></div>`;
   }
-  function backupBlob() { return new Blob([JSON.stringify(Object.assign({ app: 'AyuNova', exportado: new Date().toISOString() }, D), null, 1)], { type: 'application/json' }); }
+  let encOn = false, encPw = '', persisted = null;
+  async function backupBlob() {
+    const text = JSON.stringify(Object.assign({ app: 'AyuNova', exportado: new Date().toISOString() }, D), null, 1);
+    if (!encOn) return new Blob([text], { type: 'application/json' });
+    if (encPw.length < 6) throw new Error('La contraseña del respaldo debe tener al menos 6 caracteres.');
+    return new Blob([JSON.stringify(await encryptText(text, encPw))], { type: 'application/json' });
+  }
+  async function doExport(share) {
+    let blob; try { blob = await backupBlob(); } catch (e) { return toast(e.message || 'No se pudo crear el respaldo.'); }
+    if (share) {
+      const f = new File([blob], backupName(), { type: 'application/json' });
+      if (!(navigator.canShare && navigator.canShare({ files: [f] }))) return toast('Tu navegador no permite compartir archivos: usa «Exportar respaldo».');
+      return navigator.share({ files: [f], title: 'Respaldo AyuNova' }).then(() => { D.lastBackup = now(); save(); render(); }).catch(() => {});
+    }
+    download(blob, backupName()); D.lastBackup = now(); save(); render(); toast('Respaldo descargado' + (encOn ? ' (protegido con contraseña)' : '') + '. Guárdalo o envíalo a tu correo o nube.');
+  }
+  let pendingEnc = null;
+  function prepareImport(j) {
+    const info = {}; pendingImport = E.migrate(j, now(), info);
+    modal(`<h2>Restaurar respaldo</h2><p>Se reemplazarán los datos actuales por los del archivo: ${pendingImport.history.length} ayunos, ${pendingImport.weights.length} registros de peso, ${pendingImport.prizes.redeemed.length} premios canjeados.</p>
+      ${info.dropped ? `<p class="muted">⚠ ${info.dropped} registros dañados del archivo se omitirán.</p>` : ''}<p class="muted">Antes se guarda una copia de tus datos actuales: podrás deshacerlo en Datos.</p>
+      <div class="row"><button class="primary" data-act="importOk">Restaurar</button><button data-act="closeModal">Cancelar</button></div>`);
+  }
   const backupName = () => 'ayunova-respaldo-' + toInput(now()).slice(0, 10) + '.json';
 
   /* ---------- acciones ---------- */
   document.addEventListener('click', ev => {
     const b = ev.target.closest('[data-act]'); if (!b) return; const a = b.dataset.act;
     ctx();
+    if (locked) { // con la app bloqueada solo funciona el teclado del PIN
+      if (a === 'pk') { if (pinBuf.length < 6) pinBuf += b.dataset.k; renderLock(); }
+      else if (a === 'pkDel') { pinBuf = pinBuf.slice(0, -1); renderLock(); }
+      else if (a === 'pkOk') tryPin();
+      else if (a === 'pkForgot') { if (confirm('Sin el PIN solo puedes BORRAR todos los datos de AyuNova en este teléfono y luego restaurar un respaldo. ¿Borrar?') && confirm('Última confirmación: se borrarán ayunos, peso y premios de este teléfono. ¿Seguro?')) { wipeAll(); locked = false; $('#lock').hidden = true; render(); toast('Datos borrados. Restaura tu respaldo en Datos.'); } }
+      return;
+    }
+    if (a === 'help') return helpModal();
     if (a === 'goto') { tab = b.dataset.tab; editPlan = null; render(); window.scrollTo(0, 0); }
     else if (a === 'closeBanner') { banners.splice(+b.dataset.i, 1); renderBanners(); }
     else if (a === 'closeModal') closeModal();
@@ -326,6 +447,25 @@
       if (p == null || p < 20 || p > 400) return toast('Anota un peso válido en kg.'); if (!d) return toast('Elige la fecha.');
       const ts = new Date(d + 'T12:00').getTime(); E.addWeight(D, { ts, peso: p, cintura: c, cadera: cd }); save(); render(); toast('Registro guardado.');
     }
+    else if (a === 'editW') { const x = D.weights.find(r => r.id === b.dataset.id); if (x) editWModal(x); }
+    else if (a === 'saveW') {
+      const p = num($('#ePeso').value), c = num($('#eCin').value), cd = num($('#eCad').value), d = $('#eDate').value;
+      if (p == null || p < 20 || p > 400) return toast('Anota un peso válido en kg.'); if (!d) return toast('Elige la fecha.');
+      const r = E.editWeight(D, b.dataset.id, { ts: new Date(d + 'T12:00').getTime(), peso: p, cintura: c, cadera: cd }); if (r.error) return toast(r.error);
+      save(); closeModal(); render(); toast('Registro actualizado.');
+    }
+    else if (a === 'dlBad') { download(new Blob([badRaw], { type: 'application/json' }), 'ayunova-datos-danados-' + toInput(now()).slice(0, 10) + '.json'); badCopied = true; toast('Copia descargada. Ahora restaura tu último respaldo en Datos.'); renderBanners(); }
+    else if (a === 'okBad') { badRaw = null; renderBanners(); }
+    else if (a === 'pinOn') pinModal(false);
+    else if (a === 'pinChange') pinModal(true);
+    else if (a === 'pinSave') {
+      const p1 = $('#pin1').value, p2 = $('#pin2').value;
+      if (!/^\d{4,6}$/.test(p1)) return toast('El PIN debe tener de 4 a 6 números.'); if (p1 !== p2) return toast('Los PIN no coinciden.');
+      setPin(p1).then(() => { closeModal(); render(); toast('PIN guardado. Se pedirá al abrir AyuNova.'); }).catch(() => toast('No se pudo guardar el PIN.'));
+    }
+    else if (a === 'pinOff') { if (confirm('¿Quitar el PIN? Cualquiera con tu teléfono podrá abrir AyuNova.')) { localStorage.removeItem(KEY_PIN); render(); toast('PIN quitado.'); } }
+    else if (a === 'decOk') { const pw = $('#decPw').value; decryptJSON(pendingEnc, pw).then(j => { pendingEnc = null; prepareImport(j); }).catch(e => toast(e instanceof SyntaxError ? 'El contenido no es válido.' : 'Contraseña incorrecta o archivo dañado.')); }
+    else if (a === 'undoImport') { const u = getJSON(KEY_UNDO); if (u && confirm('¿Volver a los datos que tenías antes de la última restauración (' + fmtDT(u.ts) + ')?')) { try { D = E.migrate(u.data, now()); localStorage.removeItem(KEY_UNDO); save(); render(); toast('Restauración deshecha.'); } catch (e) { toast('No se pudo deshacer: la copia está dañada.'); } } }
     else if (a === 'delW') { if (confirm('¿Borrar este registro?')) { D.weights = D.weights.filter(x => x.id !== b.dataset.id); save(); render(); } }
     else if (a === 'range') { pesoRange = +b.dataset.d; render(); }
     else if (a === 'cat') { selCat = b.dataset.id; render(); }
@@ -334,10 +474,13 @@
     else if (a === 'testSound') playSound(readSound());
     else if (a === 'testAlert') { fireAlert({ type: 'end', key: 'test' + now() }); }
     else if (a === 'notif') toggleNotif();
-    else if (a === 'export') { const url = URL.createObjectURL(backupBlob()), l = document.createElement('a'); l.href = url; l.download = backupName(); l.click(); setTimeout(() => URL.revokeObjectURL(url), 5000); D.lastBackup = now(); save(); render(); toast('Respaldo descargado. Guárdalo o envíalo a tu correo o nube.'); }
-    else if (a === 'share') { const f = new File([backupBlob()], backupName(), { type: 'application/json' }); if (navigator.canShare && navigator.canShare({ files: [f] })) navigator.share({ files: [f], title: 'Respaldo AyuNova' }).then(() => { D.lastBackup = now(); save(); render(); }).catch(() => {}); else toast('Tu navegador no permite compartir archivos: usa «Exportar respaldo».'); }
-    else if (a === 'wipe') { if (confirm('Se borrarán TODOS tus datos de este dispositivo. ¿Seguro?') && confirm('Última confirmación: no se puede deshacer. ¿Borrar todo?')) { localStorage.removeItem(KEY); idbDel('sound'); load(); hasCustom = false; tab = 'inicio'; render(); } }
-    else if (a === 'importOk') { D = pendingImport; pendingImport = null; save(); closeModal(); render(); toast('Datos restaurados.'); }
+    else if (a === 'export') doExport(false);
+    else if (a === 'share') doExport(true);
+    else if (a === 'wipe') { if (confirm('Se borrarán TODOS tus datos de este dispositivo (incluido el PIN). ¿Seguro?') && confirm('Última confirmación: no se puede deshacer. ¿Borrar todo?')) { wipeAll(); render(); } }
+    else if (a === 'importOk') {
+      try { localStorage.setItem(KEY_UNDO, JSON.stringify({ ts: now(), data: D })); } catch (e) { return toast('No hay espacio para guardar la copia previa: restauración cancelada.'); }
+      D = pendingImport; pendingImport = null; badRaw = null; save(); closeModal(); render(); toast('Datos restaurados.');
+    }
   });
   function readSound() { const r = document.querySelector('input[name=snd]:checked'); return { useCustom: r ? r.value === 'custom' : D.settings.useCustom, tone: $('#tone') ? $('#tone').value : D.settings.tone, volume: $('#vol') ? +$('#vol').value : D.settings.volume }; }
   async function toggleNotif() {
@@ -350,6 +493,7 @@
   document.addEventListener('input', ev => {
     const t = ev.target;
     if (t.dataset && t.dataset.f && editPlan) { t.value = t.value.replace(/\D/g, '').slice(0, 2); editPlan[+t.dataset.i][t.dataset.f] = t.value === '' ? 0 : +t.value; refreshPlanLive(); }
+    else if (t.id === 'encPw') encPw = t.value;
     else if (t.id === 'vol') { $('#volTxt').textContent = t.value + '%'; D.settings.volume = +t.value; save(); }
   });
   document.addEventListener('change', async ev => {
@@ -358,12 +502,16 @@
     else if (t.id === 'aSnd') { D.settings.alertSound = t.checked; save(); }
     else if (t.id === 'tone') { D.settings.tone = t.value; save(); playSound({ tone: t.value, useCustom: false }); }
     else if (t.id === 'theme') { D.settings.theme = t.value; save(); render(); }
+    else if (t.id === 'encChk') { encOn = t.checked; if (!encOn) encPw = ''; render(); }
     else if (t.name === 'snd') { if (t.value === 'custom' && !hasCustom) { t.checked = false; document.querySelector('input[name=snd][value=app]').checked = true; return toast('Primero elige un audio.'); } D.settings.useCustom = t.value === 'custom'; save(); render(); }
     else if (t.id === 'sndFile' && t.files[0]) { const f = t.files[0]; if (f.size > 5e6) return toast('El audio es muy pesado (máximo 5 MB).'); try { await idbSet('sound', f); hasCustom = true; D.settings.useCustom = true; save(); render(); toast('Sonido guardado.'); } catch (e) { toast('No se pudo guardar el audio.'); } }
     else if (t.id === 'impF' && t.files[0]) {
-      try { const j = JSON.parse(await t.files[0].text()); pendingImport = E.migrate(j, now());
-        modal(`<h2>Restaurar respaldo</h2><p>Se reemplazarán los datos actuales por los del archivo: ${pendingImport.history.length} ayunos, ${pendingImport.weights.length} registros de peso, ${pendingImport.prizes.redeemed.length} premios canjeados.</p><div class="row"><button class="primary" data-act="importOk">Restaurar</button><button data-act="closeModal">Cancelar</button></div>`);
-      } catch (e) { toast(e.message || 'Archivo no válido.'); } t.value = '';
+      try { const j = JSON.parse(await t.files[0].text());
+        if (j && j.cifrado === 1) {
+          if (!hasCrypto) throw new Error('Este navegador no puede abrir respaldos con contraseña.');
+          pendingEnc = j; modal(`<h2>Respaldo protegido</h2><p class="muted">Este respaldo tiene contraseña.</p><label for="decPw">Contraseña</label><input type="password" id="decPw" class="fld" autocomplete="off"><div class="row" style="margin-top:12px"><button class="primary" data-act="decOk">Abrir</button><button data-act="closeModal">Cancelar</button></div>`);
+        } else prepareImport(j);
+      } catch (e) { toast(e instanceof SyntaxError ? 'El archivo no es un respaldo válido.' : (e.message || 'Archivo no válido.')); } t.value = '';
     }
   });
 
@@ -375,10 +523,16 @@
     live();
   }
   setInterval(loop, 1000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { loop(); renderBanners(); } });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { hiddenAt = now(); return; }
+    if (!locked && getPin() && hiddenAt && now() - hiddenAt > 60000) lockNow();
+    loop(); renderBanners();
+  });
 
   /* ---------- arranque ---------- */
   idbGet('sound').then(b => { hasCustom = !!b; if (tab === 'datos') render(); }).catch(() => {});
+  if (getPin()) locked = true;
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persisted().then(p => p || navigator.storage.persist()).then(p => { persisted = p; if (tab === 'datos' && !locked) render(); }).catch(() => {});
   loadLib(); render(); loop(); scheduleSystem();
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();

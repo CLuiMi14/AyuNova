@@ -13,7 +13,11 @@ Los avisos (mensaje y/o sonido) funcionan con la app abierta. Con la app cerrada
 
 ## Respaldo
 En **Datos → Exportar respaldo** se descarga un archivo `.json` (envíalo a tu correo o nube). Para recuperar: **Datos → Restaurar**. La app avisa si pasan 6 días sin respaldo. El sonido propio no va en el respaldo.
+Opcional: marca «Proteger el respaldo con contraseña» para cifrarlo (si la olvidas, no se puede abrir). Al restaurar se guarda una copia previa y aparece «Deshacer la última restauración». Si los datos guardados se dañan, la app guarda una copia aparte y avisa.
 Las actualizaciones de la app y de los premios **no borran** tus datos (viven en el teléfono; el formato lleva número de versión y migraciones).
+
+## PIN (opcional)
+En **Datos → Bloqueo con PIN** puedes activar un PIN de 4 a 6 números. Se pide al abrir la app y al volver tras 1 minuto. Oculta la app a otras personas, pero no cifra los datos dentro del teléfono. Si lo olvidas, solo se pueden borrar los datos y restaurar un respaldo.
 
 ## Cómo agregar premios cada mes
 Edita `premios.json` en GitHub (lápiz ✏) y agrega objetos **al final** de la lista `premios`:
@@ -25,7 +29,7 @@ Edita `premios.json` en GitHub (lápiz ✏) y agrega objetos **al final** de la 
 - `"ejemplo": true` marca contenido sin verificar (se muestra una etiqueta).
 - Actualiza `actualizado` y, si quieres, agrega `frases` y `datos` (mini textos educativos).
 - Al abrir la app descarga la lista nueva; sin internet usa la última copia guardada.
-Si cambias archivos de la app (no `premios.json`), sube también el número `VERSION` en `sw.js` para que los teléfonos se actualicen.
+Si cambias archivos de la app (no `premios.json`), sube también el número `VERSION` en `sw.js` para que los teléfonos se actualicen. El `sw.js` solo borra cachés que empiezan con `ayunova-`, para no afectar otras apps publicadas en cluimi14.github.io.
 
 ## Archivos
 `index.html`, `styles.css`, `app.js` (pantallas), `engine.js` (lógica), `sw.js` (funciona sin internet), `manifest.webmanifest`, íconos, `premios.json`. Pruebas de la lógica: `node tests/engine.test.js`.

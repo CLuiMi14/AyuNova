@@ -157,20 +157,55 @@
     d.weights.push({ id: 'w' + w.ts + '-' + d.weights.length, ts: w.ts, peso: w.peso, cintura: w.cintura, cadera: w.cadera, imc, alturaCm: alt || null });
     d.weights.sort((a, b) => a.ts - b.ts);
   }
+  function editWeight(d, id, w) { // corrige un registro; el IMC se recalcula con la altura actual (o la del registro)
+    const x = d.weights.find(r => r.id === id); if (!x) return { error: 'No se encontró el registro.' };
+    const alt = d.profile.alturaCm || x.alturaCm;
+    Object.assign(x, { ts: w.ts, peso: w.peso, cintura: w.cintura, cadera: w.cadera, alturaCm: alt || null, imc: alt ? +(w.peso / Math.pow(alt / 100, 2)).toFixed(1) : null });
+    d.weights.sort((a, b) => a.ts - b.ts); return { ok: true };
+  }
 
   /* ---------- migraciones / respaldo ---------- */
-  function migrate(raw, now) {
-    if (!raw || typeof raw !== 'object') throw new Error('Archivo no válido.');
+  // Revisa y limpia los datos (de este teléfono o de un respaldo). info.dropped cuenta los registros descartados por estar dañados.
+  const isNum = x => typeof x === 'number' && isFinite(x);
+  const numOrNull = x => isNum(x) ? x : null;
+  const str = (x, max) => typeof x === 'string' ? x.slice(0, max || 2000) : '';
+  const okDay = x => x && isNum(x.h) && isNum(x.m) && isNum(x.hours) && x.h >= 0 && x.h <= 23 && x.m >= 0 && x.m <= 59 && x.hours >= 0 && x.hours <= 48;
+  function cleanCur(c) {
+    if (!c || typeof c !== 'object') return null;
+    if (c.phase === 'fasting' && isNum(c.startTs) && isNum(c.hours) && c.hours > 0 && c.hours <= 48) return { phase: 'fasting', startTs: c.startTs, hours: c.hours, slotDate: isNum(c.slotDate) ? c.slotDate : startOfDay(c.startTs) };
+    if (c.phase === 'eating' && isNum(c.startTs) && isNum(c.nextStartTs) && isNum(c.nextHours)) return { phase: 'eating', startTs: c.startTs, nextStartTs: c.nextStartTs, nextHours: c.nextHours, nextSlotDate: isNum(c.nextSlotDate) ? c.nextSlotDate : startOfDay(c.nextStartTs) };
+    return null;
+  }
+  function migrate(raw, now, info) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Archivo no válido.');
     if (typeof raw.v !== 'number') throw new Error('No parece un respaldo de AyuNova.');
     if (raw.v > VERSION) throw new Error('Este respaldo es de una versión más nueva de AyuNova.');
     // aquí irán las migraciones: if (raw.v < 2) { ...; raw.v = 2; }
-    const base = defaultData(now), out = Object.assign(base, raw);
-    out.profile = Object.assign(base.profile, raw.profile); out.settings = Object.assign(defaultData(now).settings, raw.settings);
-    out.prizes = Object.assign({ credited: [], redeemed: [] }, raw.prizes);
-    if (!raw.plan || !Array.isArray(raw.plan.days) || raw.plan.days.length !== 7) out.plan = defaultData(now).plan;
-    out.history = raw.history || []; out.weights = raw.weights || []; out.alerts = raw.alerts || {}; out.v = VERSION;
+    const base = defaultData(now), arr = x => Array.isArray(x) ? x : [];
+    let dropped = 0; const keep = (list, ok) => list.filter(x => { const g = !!(x && typeof x === 'object' && ok(x)); if (!g) dropped++; return g; });
+    const out = base;
+    out.createdTs = isNum(raw.createdTs) ? raw.createdTs : now;
+    out.lastBackup = numOrNull(raw.lastBackup);
+    const pr = raw.profile || {}; out.profile = { alturaCm: numOrNull(pr.alturaCm), edad: numOrNull(pr.edad) };
+    const s = raw.settings || {}, bs = base.settings, bool = (k) => typeof s[k] === 'boolean' ? s[k] : bs[k];
+    out.settings = { alertBanner: bool('alertBanner'), alertSound: bool('alertSound'), useCustom: bool('useCustom'), notif: bool('notif'),
+      tone: ['campana', 'pulso', 'suave'].includes(s.tone) ? s.tone : bs.tone, theme: ['auto', 'light', 'dark'].includes(s.theme) ? s.theme : bs.theme,
+      volume: isNum(s.volume) ? Math.max(0, Math.min(100, Math.round(s.volume))) : bs.volume };
+    if (raw.plan && Array.isArray(raw.plan.days) && raw.plan.days.length === 7 && raw.plan.days.every(okDay)) out.plan = { days: raw.plan.days.map(x => ({ h: Math.round(x.h), m: Math.round(x.m), hours: Math.round(x.hours) })) };
+    out.cur = cleanCur(raw.cur);
+    out.history = keep(arr(raw.history), x => isNum(x.startTs) && isNum(x.endTs) && isNum(x.plannedH) && isNum(x.actualH))
+      .map(x => ({ id: str(x.id, 60) || 'f' + x.startTs, startTs: x.startTs, endTs: x.endTs, plannedH: x.plannedH, actualH: x.actualH, completed: x.completed === true }));
+    out.weights = keep(arr(raw.weights), x => isNum(x.ts) && isNum(x.peso))
+      .map((x, i) => ({ id: str(x.id, 60) || 'w' + x.ts + '-' + i, ts: x.ts, peso: x.peso, cintura: numOrNull(x.cintura), cadera: numOrNull(x.cadera), imc: numOrNull(x.imc), alturaCm: numOrNull(x.alturaCm) }))
+      .sort((a, b) => a.ts - b.ts);
+    const pz = raw.prizes || {};
+    out.prizes = { credited: arr(pz.credited).filter(k => typeof k === 'string').map(k => k.slice(0, 20)),
+      redeemed: keep(arr(pz.redeemed), x => typeof x.id === 'string').map(x => ({ id: str(x.id, 100), cat: str(x.cat, 60), ts: isNum(x.ts) ? x.ts : now, titulo: str(x.titulo, 300), texto: str(x.texto, 5000), ejemplo: x.ejemplo === true })) };
+    out.alerts = {}; if (raw.alerts && typeof raw.alerts === 'object') Object.keys(raw.alerts).slice(-60).forEach(k => { out.alerts[String(k).slice(0, 40)] = true; });
+    out.v = VERSION;
+    if (info) info.dropped = dropped;
     return out;
   }
 
-  return { H, MIN, DAY, VERSION, defaultData, dayIdx, startOfDay, atDay, weekStart, weekKey, weeklyGoal, nextSlot, finCalc, unlocks, startFirst, beginAt, plannedEnd, tick, finishFast, setStart, weekHoursDone, weekProgress, prizesAvailable, redeem, daily, STAGES, stageIndex, status, addWeight, migrate };
+  return { H, MIN, DAY, VERSION, defaultData, dayIdx, startOfDay, atDay, weekStart, weekKey, weeklyGoal, nextSlot, finCalc, unlocks, startFirst, beginAt, plannedEnd, tick, finishFast, setStart, editWeight, weekHoursDone, weekProgress, prizesAvailable, redeem, daily, STAGES, stageIndex, status, addWeight, migrate };
 });
