@@ -1,7 +1,7 @@
 /* AyuNova - pantallas. La lógica está en engine.js. Datos solo en este dispositivo (localStorage + IndexedDB). */
 (function () {
   'use strict';
-  const E = window.Engine, H = E.H, DAY = E.DAY, APP_VERSION = '1.1.0';
+  const E = window.Engine, H = E.H, DAY = E.DAY, APP_VERSION = '1.1.2';
   const KEY = 'ayunova:data', KEY_LIB = 'ayunova:premios', KEY_UNDO = 'ayunova:antes-restaurar', KEY_PIN = 'ayunova:pin', KEY_WAIT = 'ayunova:pin-espera', KEY_BAD = 'ayunova:danado:';
   const DAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
   const now = () => Date.now();
@@ -10,10 +10,29 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmtHMS = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return Math.floor(s / 3600) + ':' + pad(s % 3600 / 60) + ':' + pad(s % 60); };
   const fmtHM = ms => { const m = Math.max(0, Math.floor(ms / 60000)); return Math.floor(m / 60) + ':' + pad(m % 60); };
-  const fmtDT = ts => new Date(ts).toLocaleString('es-CL', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const fmtDT = ts => new Date(ts).toLocaleString('es-CL', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
   const fmtD = ts => new Date(ts).toLocaleDateString('es-CL', { day: 'numeric', month: 'short', year: 'numeric' });
   const toInput = ts => { const d = new Date(ts); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes()); };
   const fromInput = v => { const t = new Date(v).getTime(); return isNaN(t) ? null : t; };
+  /* selector propio día/mes/año + hora 00-23 + minutos (no depende del formato 12 h del teléfono) */
+  const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  const dtField = (id, v, dateOnly) => {
+    const d = new Date(v.length === 10 ? v + 'T00:00' : v), y0 = new Date().getFullYear();
+    const opt = (a, b, sel, f) => { let o = ''; for (let i = a; i <= b; i++) o += `<option value="${i}"${i === sel ? ' selected' : ''}>${f ? f(i) : pad(i)}</option>`; return o; };
+    const sel = (k, a, b, cur, f, lab) => `<select id="${id}_${k}" aria-label="${lab}">${opt(a, b, cur, f)}</select>`;
+    return `<div class="dtf" id="${id}"><div class="row nw">${sel('d', 1, 31, d.getDate(), String, 'Día')}${sel('m', 1, 12, d.getMonth() + 1, i => MESES[i - 1].slice(0, 3), 'Mes')}${sel('y', y0 - 1, y0 + 2, d.getFullYear(), String, 'Año')}</div>`
+      + (dateOnly ? '' : `<div class="row nw" style="margin-top:6px"><span class="muted">Hora (00-23)</span>${sel('h', 0, 23, d.getHours(), null, 'Hora')}<b>:</b>${sel('i', 0, 59, d.getMinutes(), null, 'Minutos')}</div>`) + '</div>';
+  };
+  const dtGet = (id, dateOnly) => {
+    const g = k => { const e = document.getElementById(id + '_' + k); return e ? parseInt(e.value, 10) : 0; };
+    const y = g('y'), m = g('m'), dm = new Date(y, m, 0).getDate(), d = Math.min(g('d'), dm);
+    const ds = y + '-' + pad(m) + '-' + pad(d);
+    return dateOnly ? ds : ds + 'T' + pad(g('h')) + ':' + pad(g('i'));
+  };
+  const dtSet = (id, v) => {
+    const d = new Date(v), set = (k, n) => { const e = document.getElementById(id + '_' + k); if (e) e.value = String(n); };
+    set('d', d.getDate()); set('m', d.getMonth() + 1); set('y', d.getFullYear()); set('h', d.getHours()); set('i', d.getMinutes());
+  };
   const num = v => { const n = parseFloat(String(v).replace(',', '.')); return isNaN(n) ? null : n; };
 
   /* ---------- datos ---------- */
@@ -303,17 +322,17 @@
   function finishModal() {
     const c = D.cur, pe = E.plannedEnd(c), can = pe <= now();
     modal(`<h2>Terminar ayuno</h2><p class="muted">Indica a qué hora dejaste de ayunar (puede ser antes de ahora).</p><label for="endIn">Hora real de término</label>
-      <input type="datetime-local" id="endIn" class="fld" value="${toInput(now())}" max="${toInput(now())}">
+      ${dtField('endIn', toInput(now()))}
       ${can ? `<button class="fld" style="margin-top:8px" data-act="endPlan" data-v="${toInput(pe)}">Terminó a la hora del plan (${fmtDT(pe)})</button>` : `<p class="muted">Aún no llega la hora del plan (${fmtDT(pe)}). Si terminas antes, el ayuno no contará como completado al 100%.</p>`}
       <div class="row" style="margin-top:12px"><button class="primary" data-act="finishOk">Confirmar</button><button data-act="closeModal">Cancelar</button></div>`);
   }
   function adjModal() {
-    modal(`<h2>Ajustar hora de inicio</h2><label for="stIn">Hora real de inicio del ayuno</label><input type="datetime-local" id="stIn" class="fld" value="${toInput(D.cur.startTs)}" max="${toInput(now())}">
+    modal(`<h2>Ajustar hora de inicio</h2><label for="stIn">Hora real de inicio del ayuno</label>${dtField('stIn', toInput(D.cur.startTs))}
       <p class="muted">El fin se recalcula con las ${D.cur.hours} h de este ayuno.</p><div class="row"><button class="primary" data-act="adjOk">Guardar</button><button data-act="closeModal">Cancelar</button></div>`);
   }
   function startModal() {
     modal(`<h2>Comenzar ayuno</h2><p class="muted">¿Desde qué hora estás ayunando? (la hora en que terminaste de comer)</p><label for="fsIn">Hora de inicio</label>
-      <input type="datetime-local" id="fsIn" class="fld" value="${toInput(now())}" max="${toInput(now())}"><div class="row" style="margin-top:12px"><button class="primary" data-act="startOk">Comenzar</button><button data-act="closeModal">Cancelar</button></div>`);
+      ${dtField('fsIn', toInput(now()))}<div id="fsWarn" class="banner info" hidden style="margin-top:8px">⚠️ Ojo: estás programando un ayuno a futuro. Quedará en espera y empezará solo a esa hora.</div><div class="row" style="margin-top:12px"><button class="primary" data-act="startOk">Comenzar</button><button data-act="closeModal">Cancelar</button></div>`);
   }
 
   /* ---------- PESO ---------- */
@@ -334,7 +353,7 @@
   }
   function vPeso() {
     const w = D.weights, ranges = [[14, '2 sem'], [30, '1 mes'], [90, '3 meses'], [180, '6 meses'], [365, '12 meses']];
-    return `<div class="card"><h2>Registrar</h2><div class="row"><div><label for="wDate">Fecha</label><input type="date" id="wDate" value="${toInput(now()).slice(0, 10)}"></div></div>
+    return `<div class="card"><h2>Registrar</h2><div class="row"><div><label for="wDate">Fecha</label>${dtField('wDate', toInput(now()).slice(0, 10), true)}</div></div>
       <div class="row nw"><div><label for="wPeso">Peso (kg)</label><input id="wPeso" inputmode="decimal" class="fld" placeholder="70,5"></div><div><label for="wCin">Cintura (cm)</label><input id="wCin" inputmode="decimal" class="fld"></div><div><label for="wCad">Cadera (cm)</label><input id="wCad" inputmode="decimal" class="fld"></div></div>
       <p class="muted">${D.profile.alturaCm ? 'IMC se calcula con tu altura: ' + D.profile.alturaCm + ' cm.' : 'Anota tu altura en Datos para calcular el IMC.'}</p><button class="primary fld" data-act="addW">Guardar registro</button></div>
     <div class="card"><div class="ranges">${ranges.map(r => `<button data-act="range" data-d="${r[0]}" class="${pesoRange === r[0] ? 'sel' : ''}" style="padding:6px 4px;min-height:38px">${r[1]}</button>`).join('')}</div></div>
@@ -343,7 +362,7 @@
   }
 
   function editWModal(x) {
-    modal(`<h2>Editar registro</h2><label for="eDate">Fecha</label><input type="date" id="eDate" class="fld" value="${toInput(x.ts).slice(0, 10)}">
+    modal(`<h2>Editar registro</h2><label for="eDate">Fecha</label>${dtField('eDate', toInput(x.ts).slice(0, 10), true)}
       <div class="row nw"><div><label for="ePeso">Peso (kg)</label><input id="ePeso" inputmode="decimal" class="fld" value="${esc(x.peso)}"></div><div><label for="eCin">Cintura (cm)</label><input id="eCin" inputmode="decimal" class="fld" value="${esc(x.cintura == null ? '' : x.cintura)}"></div><div><label for="eCad">Cadera (cm)</label><input id="eCad" inputmode="decimal" class="fld" value="${esc(x.cadera == null ? '' : x.cadera)}"></div></div>
       <p class="muted">El IMC se recalcula con tu altura actual.</p><div class="row" style="margin-top:12px"><button class="primary" data-act="saveW" data-id="${esc(x.id)}">Guardar</button><button data-act="closeModal">Cancelar</button></div>`);
   }
@@ -427,29 +446,29 @@
     else if (a === 'closeBanner') { banners.splice(+b.dataset.i, 1); renderBanners(); }
     else if (a === 'closeModal') closeModal();
     else if (a === 'startFirst') startModal();
-    else if (a === 'startOk') { const t = fromInput($('#fsIn').value); if (t == null) return toast('Indica una hora válida.'); const r = E.startFirst(D, t, now()); if (r.error) return toast(r.error); if (!D.cur) toast('Tu plan no tiene días con ayuno.'); save(); closeModal(); tab = 'ayuno'; render(); }
+    else if (a === 'startOk') { const t = fromInput(dtGet('fsIn')); if (t == null) return toast('Indica una hora válida.'); const r = E.startFirst(D, t, now()); if (r.error) return toast(r.error); if (!D.cur) toast('Tu plan no tiene días con ayuno.'); else if (r.scheduled) toast('Ayuno programado: empezará ' + fmtDT(D.cur.nextStartTs)); save(); closeModal(); tab = 'ayuno'; render(); }
     else if (a === 'preset') { const h = +b.dataset.h, u = E.unlocks(D); if (h > u.maxHours) return toast(h === 36 ? 'Se desbloquea al completar un ayuno de 24 h al 100%.' : h === 48 ? 'Se desbloquea al completar un ayuno de 36 h al 100%.' : 'Aún bloqueado.'); D.plan.days.forEach(d => d.hours = h); save(); render(); toast('Todos los días quedaron en ' + h + ' h.'); }
     else if (a === 'planEdit') { editPlan = D.plan.days.map(x => Object.assign({}, x)); render(); }
     else if (a === 'planCancel') { editPlan = null; render(); }
     else if (a === 'planSave') planSave();
     else if (a === 'stages') stagesModal();
     else if (a === 'finish') finishModal();
-    else if (a === 'endPlan') $('#endIn').value = b.dataset.v;
+    else if (a === 'endPlan') dtSet('endIn', b.dataset.v);
     else if (a === 'finishOk') {
-      const t = fromInput($('#endIn').value); if (t == null) return toast('Indica una hora válida.'); const before = E.prizesAvailable(D);
+      const t = fromInput(dtGet('endIn')); if (t == null) return toast('Indica una hora válida.'); const before = E.prizesAvailable(D);
       const r = E.finishFast(D, t, now()); if (r.error) return toast(r.error); save(); closeModal(); banners = []; render(); scheduleSystem();
       toast(r.completed ? (E.prizesAvailable(D) > before ? '🎁 ¡Completaste tu meta semanal! Ganaste un premio.' : '✅ ¡Ayuno completado al 100%!') : 'Ayuno terminado (no llegó al 100% de las horas).');
     }
     else if (a === 'adjStart') adjModal();
-    else if (a === 'adjOk') { const t = fromInput($('#stIn').value); if (t == null) return toast('Indica una hora válida.'); const r = E.setStart(D, t, now()); if (r.error) return toast(r.error); save(); closeModal(); render(); }
+    else if (a === 'adjOk') { const t = fromInput(dtGet('stIn')); if (t == null) return toast('Indica una hora válida.'); const r = E.setStart(D, t, now()); if (r.error) return toast(r.error); save(); closeModal(); render(); }
     else if (a === 'addW') {
-      const p = num($('#wPeso').value), c = num($('#wCin').value), cd = num($('#wCad').value), d = $('#wDate').value;
+      const p = num($('#wPeso').value), c = num($('#wCin').value), cd = num($('#wCad').value), d = dtGet('wDate', true);
       if (p == null || p < 20 || p > 400) return toast('Anota un peso válido en kg.'); if (!d) return toast('Elige la fecha.');
       const ts = new Date(d + 'T12:00').getTime(); E.addWeight(D, { ts, peso: p, cintura: c, cadera: cd }); save(); render(); toast('Registro guardado.');
     }
     else if (a === 'editW') { const x = D.weights.find(r => r.id === b.dataset.id); if (x) editWModal(x); }
     else if (a === 'saveW') {
-      const p = num($('#ePeso').value), c = num($('#eCin').value), cd = num($('#eCad').value), d = $('#eDate').value;
+      const p = num($('#ePeso').value), c = num($('#eCin').value), cd = num($('#eCad').value), d = dtGet('eDate', true);
       if (p == null || p < 20 || p > 400) return toast('Anota un peso válido en kg.'); if (!d) return toast('Elige la fecha.');
       const r = E.editWeight(D, b.dataset.id, { ts: new Date(d + 'T12:00').getTime(), peso: p, cintura: c, cadera: cd }); if (r.error) return toast(r.error);
       save(); closeModal(); render(); toast('Registro actualizado.');
@@ -498,6 +517,7 @@
   });
   document.addEventListener('change', async ev => {
     const t = ev.target;
+    if (t.id && t.id.startsWith('fsIn_')) { const w = $('#fsWarn'); if (w) w.hidden = !(fromInput(dtGet('fsIn')) > now()); return; }
     if (t.id === 'aBan') { D.settings.alertBanner = t.checked; save(); }
     else if (t.id === 'aSnd') { D.settings.alertSound = t.checked; save(); }
     else if (t.id === 'tone') { D.settings.tone = t.value; save(); playSound({ tone: t.value, useCustom: false }); }
