@@ -63,4 +63,19 @@ t('avisos no se repiten ni se disparan si pasaron más de 6 h', () => {
   assert.strictEqual(E.tick(d, mon + 13 * H).length, 1); assert.strictEqual(E.tick(d, mon + 14 * H).length, 0);
   const d2 = E.defaultData(0); E.startFirst(d2, mon, mon); assert.strictEqual(E.tick(d2, mon + 40 * H).length, 0);
 });
+t('respaldo dañado o manipulado: se limpian tipos y se descartan registros malos', () => {
+  const info = {};
+  const o = E.migrate({ v: 1, history: 'x', weights: [{ ts: 1, peso: '<img src=x onerror=alert(1)>' }, { ts: 2, peso: 70, cintura: '<b>' }, null],
+    prizes: { credited: [1, '2026-12-07'], redeemed: [{ id: 'a', titulo: 5 }] }, settings: { theme: '"><script>', volume: 'x' },
+    plan: { days: [1, 2, 3, 4, 5, 6, 7] }, cur: { phase: 'fasting', startTs: 'x' } }, 0, info);
+  assert.deepStrictEqual(o.history, []); assert.strictEqual(o.weights.length, 1); assert.strictEqual(o.weights[0].cintura, null);
+  assert.strictEqual(info.dropped, 2); assert.deepStrictEqual(o.prizes.credited, ['2026-12-07']); assert.strictEqual(o.prizes.redeemed[0].titulo, '');
+  assert.strictEqual(o.settings.theme, 'auto'); assert.strictEqual(o.settings.volume, 80); assert.strictEqual(o.plan.days[0].hours, 12); assert.strictEqual(o.cur, null);
+  assert.throws(() => E.migrate([], 0));
+});
+t('editar un registro de peso recalcula IMC y orden', () => {
+  const d = E.defaultData(0); d.profile.alturaCm = 170; E.addWeight(d, { ts: 5, peso: 80 }); E.addWeight(d, { ts: 10, peso: 79 });
+  const id = d.weights[1].id; assert.ok(E.editWeight(d, id, { ts: 1, peso: 85, cintura: 95, cadera: null }).ok);
+  assert.strictEqual(d.weights[0].peso, 85); assert.strictEqual(d.weights[0].imc, 29.4); assert.ok(E.editWeight(d, 'nada', { ts: 1, peso: 1 }).error);
+});
 console.log(n + ' pruebas OK');
