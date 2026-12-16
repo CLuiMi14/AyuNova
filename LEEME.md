@@ -43,3 +43,11 @@ Si cambias archivos de la app (no `premios.json`), sube también el número `VER
 
 ## Fuentes de las etapas del ayuno (aproximadas)
 Healthline, «What Are the Different Stages of Fasting?» (https://www.healthline.com/nutrition/stages-of-fasting) y Mindbodygreen, «Stages of fasting». Los tiempos varían según la persona.
+
+## Edad y ayunos largos (v1.4.0)
+- Con edad menor de 18 años (Datos), los ayunos quedan en máximo 12 h (`MINOR_MAX` en engine.js).
+- 36 h y 48 h exigen edad 18+ anotada, además del ayuno completado previo.
+- Al elegir 24 h o más aparece un aviso de salud que hay que aceptar.
+
+## Publicar en Google Play
+Ver `PLAY.md`. Política de privacidad: `privacidad.html`.
