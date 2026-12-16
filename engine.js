@@ -40,7 +40,8 @@
     return n;
   }
   function hoursFor(d, di, ts) { // horas de ayuno del día di en la semana de ts (con progresivo)
-    const base = d.plan.days[di].hours;
+    const base = d.plan.days[di].hours, age = ageOf(d);
+    if (age != null && age < ADULT) return Math.min(base, MINOR_MAX); // menores: nunca más del tope
     if (base <= 0 || !progOn(d) || !d.plan.prog.days.includes(di)) return base;
     const p = d.plan.prog;
     return Math.min(base + progLevel(d, weekStart(ts)) * p.step, Math.max(p.cap, base));
@@ -64,10 +65,15 @@
   }
 
   /* ---------- desbloqueos ---------- */
+  /* Edad: menores de 18 quedan con tope MINOR_MAX h; 36 y 48 h exigen edad (18+) anotada en Datos. */
+  const MINOR_MAX = 12, ADULT = 18;
+  const ageOf = d => d.profile && typeof d.profile.edad === 'number' && isFinite(d.profile.edad) ? d.profile.edad : null;
   function unlocks(d) {
-    const u36 = d.history.some(x => x.plannedH >= 24 && x.completed);
-    const u48 = d.history.some(x => x.plannedH >= 36 && x.completed);
-    return { u36, u48, maxHours: u48 ? 48 : u36 ? 36 : 24 };
+    const age = ageOf(d), minor = age != null && age < ADULT, adult = age != null && age >= ADULT;
+    if (minor) return { u36: false, u48: false, maxHours: MINOR_MAX, minor: true, needAge: false };
+    const u36 = adult && d.history.some(x => x.plannedH >= 24 && x.completed);
+    const u48 = adult && d.history.some(x => x.plannedH >= 36 && x.completed);
+    return { u36, u48, maxHours: u48 ? 48 : u36 ? 36 : 24, minor: false, needAge: !adult };
   }
 
   /* ---------- ciclo ---------- */
@@ -270,5 +276,5 @@
     return out;
   }
 
-  return { H, MIN, DAY, VERSION, defaultData, dayIdx, startOfDay, atDay, weekStart, weekKey, weeklyGoal, nextSlot, finCalc, unlocks, startFirst, beginAt, plannedEnd, tick, finishFast, setStart, editWeight, weekHoursDone, weekProgress, hoursFor, progExtra, progLevel, progOn, goalFor, setProg, defaultProg, snapGoal, weekStat, monthStat, monthsStat, prizesAvailable, redeem, daily, STAGES, stageIndex, status, addWeight, migrate };
+  return { H, MIN, DAY, VERSION, MINOR_MAX, ADULT, defaultData, dayIdx, startOfDay, atDay, weekStart, weekKey, weeklyGoal, nextSlot, finCalc, unlocks, startFirst, beginAt, plannedEnd, tick, finishFast, setStart, editWeight, weekHoursDone, weekProgress, hoursFor, progExtra, progLevel, progOn, goalFor, setProg, defaultProg, snapGoal, weekStat, monthStat, monthsStat, prizesAvailable, redeem, daily, STAGES, stageIndex, status, addWeight, migrate };
 });

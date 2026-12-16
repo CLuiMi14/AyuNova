@@ -1,7 +1,7 @@
 /* AyuNova - pantallas. La lógica está en engine.js. Datos solo en este dispositivo (localStorage + IndexedDB). */
 (function () {
   'use strict';
-  const E = window.Engine, H = E.H, DAY = E.DAY, APP_VERSION = '1.3.0';
+  const E = window.Engine, H = E.H, DAY = E.DAY, APP_VERSION = '1.4.0';
   const KEY = 'ayunova:data', KEY_LIB = 'ayunova:premios', KEY_UNDO = 'ayunova:antes-restaurar', KEY_PIN = 'ayunova:pin', KEY_WAIT = 'ayunova:pin-espera', KEY_BAD = 'ayunova:danado:';
   const DAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
   const now = () => Date.now();
@@ -34,6 +34,13 @@
     set('d', d.getDate()); set('m', d.getMonth() + 1); set('y', d.getFullYear()); set('h', d.getHours()); set('i', d.getMinutes());
   };
   const num = v => { const n = parseFloat(String(v).replace(',', '.')); return isNaN(n) ? null : n; };
+  /* Edad y ayunos largos: mensaje de bloqueo y aviso de salud antes de 24 h o más */
+  function lockMsg(h, u) {
+    if (u.minor) return 'Menores de 18 años: máximo ' + E.MINOR_MAX + ' h. Consulta a tu médico.';
+    if (h > 24 && u.needAge) return 'Para ' + h + ' h anota tu edad (18 o más) en Datos.';
+    return h === 36 ? 'Se desbloquea al completar un ayuno de 24 h al 100%.' : h === 48 ? 'Se desbloquea al completar un ayuno de 36 h al 100%.' : 'Aún bloqueado. Máximo por ahora: ' + u.maxHours + ' h.';
+  }
+  const longOk = h => h < 24 || confirm('⚕ Ayunar ' + h + ' h o más puede causar mareos, baja de azúcar o deshidratación. No lo hagas si tomas medicamentos, tienes diabetes u otra condición, estás embarazada, en lactancia o tuviste un trastorno alimentario. Toma agua y detente si te sientes mal. ¿Continuar?');
 
   /* ---------- datos ---------- */
   let D, badRaw = null, badCopied = false;
@@ -168,8 +175,8 @@
   function helpModal() {
     const name = (TABS.find(t => t[0] === tab) || [])[2] || '';
     modal(`<h2>ⓘ ${esc(name)}</h2><p>${esc(HELP[tab] || '')}</p>
-      <h3>Sobre AyuNova</h3><p class="muted">Versión ${APP_VERSION} · formato de datos v${E.VERSION}. Tus datos (ayunos, peso, medidas) se guardan solo en este dispositivo y no se envían a ningún servidor. Solo se descarga la lista de premios.</p>
-      <p class="muted">⚕ El ayuno no es adecuado para todas las personas. Consulta a tu médico, sobre todo si tomas medicamentos, tienes una condición de salud, estás embarazada o en lactancia. Etapas basadas en Healthline y Mindbodygreen (aproximadas).</p>
+      <h3>Sobre AyuNova</h3><p class="muted">Versión ${APP_VERSION} · formato de datos v${E.VERSION}. Tus datos (ayunos, peso, medidas) se guardan solo en este dispositivo y no se envían a ningún servidor. Solo se descarga la lista de premios. <a href="privacidad.html" target="_blank" rel="noopener">Política de privacidad</a>.</p>
+      <p class="muted">⚕ El ayuno no es adecuado para todas las personas. Consulta a tu médico, sobre todo si tomas medicamentos, tienes una condición de salud, estás embarazada o en lactancia, o tuviste un trastorno alimentario. No recomendado para menores de 18 años: para ellos el máximo es ${E.MINOR_MAX} h. Etapas basadas en Healthline y Mindbodygreen (aproximadas).</p>
       <button class="fld primary" data-act="closeModal">Entendido</button>`);
   }
 
@@ -251,7 +258,7 @@
     <div class="card"><h2>Estado</h2>${estado}</div>
     <div class="card"><h2>Elegir ayuno (todos los días)</h2><div class="presets">${[12, 14, 16, 18, 20, 24, 36, 48].map(h => {
       const lock = (h === 36 && !u.u36) || (h === 48 && !u.u48) || h > u.maxHours; return `<button data-act="preset" data-h="${h}" class="${sel === h ? 'sel' : ''}" ${lock ? 'aria-disabled="true" style="opacity:.5"' : ''}>${lock ? '🔒' : ''}${h} h</button>`;
-    }).join('')}</div><p class="muted">36 h se abre al completar un ayuno de 24 h al 100%; 48 h al completar uno de 36 h al 100%. Puedes ajustar cada día en <b>Plan</b>.</p></div>
+    }).join('')}</div><p class="muted">${u.minor ? 'Menores de 18 años: máximo ' + E.MINOR_MAX + ' h por ayuno. ' : '36 h se abre al completar un ayuno de 24 h al 100%; 48 h al completar uno de 36 h al 100% (requiere edad 18+ en Datos). '}Puedes ajustar cada día en <b>Plan</b>.</p></div>
     <div class="card"><h2>Meta de la semana</h2><div class="row" style="justify-content:space-between"><b>${Math.floor(wp.done)} h de ${wp.goal} h</b><span class="muted">${pct}%</span></div><div class="bar"><i style="width:${pct}%"></i></div>
     ${E.progOn(D) ? `<p class="muted">⬆ Ayuno progresivo esta semana: ${D.plan.prog.days.map(i => DAYS[i] + ' ' + E.hoursFor(D, i, now()) + ' h (+' + E.progExtra(D, i, now()) + ')').join(' · ')}</p>` : ''}
     <p class="muted">Cumple el 100% de tus horas de la semana y ganas 1 premio 🎁 (tienes ${E.prizesAvailable(D)}).</p></div>
@@ -314,7 +321,7 @@
       if (k >= 0) p.days.splice(k, 1); else { if (p.days.length >= 2) return toast('Máximo 2 días progresivos.'); p.days.push(i); p.days.sort((x, y) => x - y); }
       p.startWk = E.weekStart(now()); }
     else if (a === 'progStep') p.step = Math.max(1, Math.min(3, p.step + +b.dataset.d));
-    else if (a === 'progCap') { const v = p.cap + +b.dataset.d; if (v > u.maxHours) return toast('Máximo por ahora: ' + u.maxHours + ' h (se desbloquea con ayunos completados).'); p.cap = Math.max(12, v); }
+    else if (a === 'progCap') { const v = p.cap + +b.dataset.d; if (v > u.maxHours) return toast(lockMsg(v, u)); if (v > p.cap && v >= 24 && !longOk(v)) return; p.cap = Math.max(12, v); }
     E.snapGoal(D, now()); save(); render();
   }
 
@@ -372,7 +379,8 @@
     for (let i = 0; i < 7; i++) { const d = editPlan[i];
       if (d.h < 0 || d.h > 23 || d.m < 0 || d.m > 59) return toast(DAYS[i] + ': la hora va de 0 a 23 y los minutos de 0 a 59.');
       if (d.hours < 0 || d.hours > 48) return toast(DAYS[i] + ': las horas de ayuno van de 0 a 48.');
-      if (d.hours > u.maxHours) return toast(DAYS[i] + ': ' + d.hours + ' h aún está bloqueado. Máximo por ahora: ' + u.maxHours + ' h.'); }
+      if (d.hours > u.maxHours) return toast(DAYS[i] + ': ' + lockMsg(d.hours, u)); }
+    if (!longOk(Math.max.apply(null, editPlan.map(x => x.hours)))) return;
     D.plan.days = editPlan.map(x => ({ h: x.h, m: x.m, hours: x.hours })); editPlan = null; save(); render(); toast('Plan guardado.');
   }
 
@@ -486,7 +494,7 @@
       <label for="impF">Restaurar desde un archivo</label><input type="file" id="impF" accept="application/json,.json" class="fld">
       ${getJSON(KEY_UNDO) ? `<button class="fld" style="margin-top:8px" data-act="undoImport">↩ Deshacer la última restauración (${fmtDT(getJSON(KEY_UNDO).ts)})</button>` : ''}</div>
     <div class="card"><h2>Apariencia</h2><select id="theme" class="fld"><option value="auto" ${s.theme === 'auto' ? 'selected' : ''}>Automático</option><option value="light" ${s.theme === 'light' ? 'selected' : ''}>Claro</option><option value="dark" ${s.theme === 'dark' ? 'selected' : ''}>Oscuro</option></select></div>
-    <div class="card"><h2>Acerca de</h2><p class="muted">AyuNova ${APP_VERSION} · formato de datos v${E.VERSION}. Protección contra borrado automático del navegador: <b>${persisted == null ? 'desconocido' : persisted ? 'sí' : 'no'}</b>. Tus datos no se envían a ningún servidor; solo se descarga la lista de premios. El ayuno no es adecuado para todas las personas: consulta a tu médico, sobre todo si tomas medicamentos o tienes una condición de salud.</p><button class="danger fld" data-act="wipe">Borrar todos mis datos</button></div>`;
+    <div class="card"><h2>Acerca de</h2><p class="muted">AyuNova ${APP_VERSION} · formato de datos v${E.VERSION}. Protección contra borrado automático del navegador: <b>${persisted == null ? 'desconocido' : persisted ? 'sí' : 'no'}</b>. Tus datos no se envían a ningún servidor; solo se descarga la lista de premios. El ayuno no es adecuado para todas las personas: consulta a tu médico, sobre todo si tomas medicamentos o tienes una condición de salud.</p><p><a href="privacidad.html" target="_blank" rel="noopener">Política de privacidad</a></p><button class="danger fld" data-act="wipe">Borrar todos mis datos</button></div>`;
   }
   let encOn = false, encPw = '', persisted = null;
   async function backupBlob() {
@@ -530,7 +538,7 @@
     else if (a === 'closeModal') closeModal();
     else if (a === 'startFirst') startModal();
     else if (a === 'startOk') { const t = fromInput(dtGet('fsIn')); if (t == null) return toast('Indica una hora válida.'); const r = E.startFirst(D, t, now()); if (r.error) return toast(r.error); if (!D.cur) toast('Tu plan no tiene días con ayuno.'); else if (r.scheduled) toast('Ayuno programado: empezará ' + fmtDT(D.cur.nextStartTs)); save(); closeModal(); tab = 'ayuno'; render(); }
-    else if (a === 'preset') { const h = +b.dataset.h, u = E.unlocks(D); if (h > u.maxHours) return toast(h === 36 ? 'Se desbloquea al completar un ayuno de 24 h al 100%.' : h === 48 ? 'Se desbloquea al completar un ayuno de 36 h al 100%.' : 'Aún bloqueado.'); D.plan.days.forEach(d => d.hours = h); save(); render(); toast('Todos los días quedaron en ' + h + ' h.'); }
+    else if (a === 'preset') { const h = +b.dataset.h, u = E.unlocks(D); if (h > u.maxHours) return toast(lockMsg(h, u)); if (!longOk(h)) return; D.plan.days.forEach(d => d.hours = h); save(); render(); toast('Todos los días quedaron en ' + h + ' h.'); }
     else if (a.startsWith('prog')) progAct(a, b);
     else if (a === 'statSel') { statSel = statSel === b.dataset.k ? null : b.dataset.k; render(); }
     else if (a === 'statPrev') { statM = { y: new Date(statM.y, statM.m - 1, 1).getFullYear(), m: new Date(statM.y, statM.m - 1, 1).getMonth() }; statSel = null; render(); }
@@ -580,7 +588,7 @@
     else if (a === 'range') { pesoRange = +b.dataset.d; render(); }
     else if (a === 'cat') { selCat = b.dataset.id; render(); }
     else if (a === 'redeem') { const r = E.redeem(D, lib, selCat, now()); if (r.error) return toast(r.error); save(); render(); toast('🎁 ¡Premio canjeado! Míralo en «Mis premios».'); }
-    else if (a === 'saveProfile') { const h = num($('#alt').value), e = num($('#edad').value); if (h != null && (h < 100 || h > 230)) return toast('La altura va entre 100 y 230 cm.'); const h0 = D.profile.alturaCm; D.profile.alturaCm = h; D.profile.edad = e; save(); if (h != null && h !== h0 && cmOk()) CLM.setEst('ayunova', h); toast('Datos guardados.'); }
+    else if (a === 'saveProfile') { const h = num($('#alt').value), e = num($('#edad').value); if (h != null && (h < 100 || h > 230)) return toast('La altura va entre 100 y 230 cm.'); if (e != null && (e < 8 || e > 120 || e !== Math.round(e))) return toast('La edad va entre 8 y 120 años (sin decimales).'); const h0 = D.profile.alturaCm; D.profile.alturaCm = h; D.profile.edad = e; save(); if (h != null && h !== h0 && cmOk()) CLM.setEst('ayunova', h); toast(e != null && e < E.ADULT ? 'Datos guardados. Menores de 18: ayunos de máximo ' + E.MINOR_MAX + ' h.' : 'Datos guardados.'); }
     else if (a === 'testSound') playSound(readSound());
     else if (a === 'testAlert') { fireAlert({ type: 'end', key: 'test' + now() }); }
     else if (a === 'notif') toggleNotif();

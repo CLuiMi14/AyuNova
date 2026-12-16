@@ -45,8 +45,11 @@ t('semana completa al 100% da 1 premio y se canjea sin repetir', () => {
 t('desbloqueo en cadena 36 h y 48 h', () => {
   const d = E.defaultData(0); assert.strictEqual(E.unlocks(d).maxHours, 24);
   d.history.push({ plannedH: 24, completed: false }); assert.strictEqual(E.unlocks(d).maxHours, 24);
-  d.history.push({ plannedH: 24, completed: true }); assert.strictEqual(E.unlocks(d).maxHours, 36);
+  d.history.push({ plannedH: 24, completed: true }); assert.strictEqual(E.unlocks(d).maxHours, 24, 'sin edad anotada no se abre 36/48');
+  d.profile.edad = 30; assert.strictEqual(E.unlocks(d).maxHours, 36);
   d.history.push({ plannedH: 36, completed: true }); assert.strictEqual(E.unlocks(d).maxHours, 48);
+  d.profile.edad = 15; assert.strictEqual(E.unlocks(d).maxHours, E.MINOR_MAX);
+  d.plan.days[0].hours = 16; assert.strictEqual(E.hoursFor(d, 0, 0), E.MINOR_MAX, 'menor: el plan se recorta al tope');
 });
 t('fin automático y IMC', () => {
   assert.deepStrictEqual(E.finCalc({ h: 20, m: 0, hours: 12 }), { h: 8, m: 0, dia: 1 });
