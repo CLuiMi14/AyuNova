@@ -3,7 +3,7 @@
 Checklist para subir AyuNova como app de Android (TWA: la web empaquetada).
 
 ## 1. Política de privacidad
-- URL: `https://cluimi14.github.io/ayunova/privacidad.html`
+- URL: `https://cluimi14.github.io/AyuNova/privacidad.html`
 - Pegarla en Play Console → Contenido de la app → Política de privacidad.
 - Agregar un correo de contacto en la ficha de Play (la política remite a él).
 
@@ -20,14 +20,14 @@ Contenido de la app → Apps de salud ([ayuda](https://support.google.com/google
 - Público objetivo: 18+ (la app limita a 12 h si la edad es menor).
 
 ## 4. Empaquetar (TWA)
-1. Ir a pwabuilder.com o usar Bubblewrap; URL: `https://cluimi14.github.io/ayunova/`.
+1. Ir a pwabuilder.com o usar Bubblewrap; URL: `https://cluimi14.github.io/AyuNova/`.
 2. Nombre de paquete sugerido: `io.github.cluimi14.ayunova` (no se puede cambiar después).
 3. Target API: 36 o más (exigido desde el 31-ago-2026).
 4. Guardar la clave de firma y su contraseña en 2 lugares seguros. Si se pierde, no se puede actualizar la app (usar "Firma de apps de Play").
 
 ## 5. Digital Asset Links (quita la barra del navegador)
 El archivo debe estar en la raíz del dominio: `https://DOMINIO/.well-known/assetlinks.json`.
-En GitHub Pages de proyecto (`/ayunova/`) **no sirve**: hace falta el repo `cluimi14.github.io` o un dominio propio. Pendiente de decidir.
+En GitHub Pages de proyecto (`/AyuNova/`) **no sirve**: hace falta el repo `cluimi14.github.io` o un dominio propio. Pendiente de decidir.
 Plantilla (la huella SHA-256 sale de Play Console → Integridad de la app):
 ```json
 [{"relation":["delegate_permission/common.handle_all_urls"],
