@@ -394,12 +394,26 @@
   /* ---------- AYUNO ---------- */
   function vAyuno() {
     const st = E.status(D, now());
-    const hist = D.history.slice(-10).reverse();
-    if (st.phase === 'none') return `<div class="card"><h2>Ayuno</h2><p>Aún no has empezado un ayuno.</p><button class="primary fld" data-act="startFirst">Comenzar mi primer ayuno</button></div>`;
+        if (st.phase === 'none') return `<div class="card"><h2>Ayuno</h2><p>Aún no has empezado un ayuno.</p><button class="primary fld" data-act="startFirst">Comenzar mi primer ayuno</button></div>`;
     return `<div class="card"><div class="ringbox" id="ringBox"></div><div class="status" id="stTxt"></div><div class="ringmsg" id="ringMsg"></div>
       <div class="muted" style="text-align:center" id="nextTxt"></div>
-      <div class="row" style="margin-top:10px">${st.phase === 'fasting' ? '<button class="primary" data-act="finish">Terminar ayuno</button><button data-act="adjStart">Ajustar inicio</button>' : ''}<button data-act="stages">ⓘ Etapas</button></div></div>
-      <div class="card"><h3 style="margin-top:0">Últimos ayunos</h3>${hist.length ? hist.map(h => `<div class="hist"><span>${fmtDT(h.startTs)}</span><span>${(h.actualH).toFixed(1)} h de ${h.plannedH} h ${h.completed ? '✅' : '▫️'}</span></div>`).join('') : '<p class="muted">Aquí verás tus ayunos terminados.</p>'}</div>`;
+      <div class="row" style="margin-top:10px">${st.phase === 'fasting' ? '<button class="primary" data-act="finish">Terminar ayuno</button><button data-act="adjStart">Ajustar inicio</button><button data-act="discardCur">Descartar</button>' : ''}<button data-act="stages">ⓘ Etapas</button></div></div>
+      <div class="card"><h3 style="margin-top:0">Historial de ayunos</h3>${histList()}<button class="fld" style="margin-top:8px" data-act="addFast">＋ Agregar ayuno olvidado</button></div>`;
+  }
+  let histAll = false;
+  function histList() {
+    const all = D.history.slice().reverse(), hist = histAll ? all : all.slice(0, 10);
+    if (!all.length) return '<p class="muted">Aquí verás tus ayunos terminados.</p>';
+    return hist.map(h => `<div class="hist"><span>${fmtDT(h.startTs)}</span><span style="flex:1;text-align:right">${(h.actualH).toFixed(1)} h de ${h.plannedH} h ${h.completed ? '✅' : '▫️'}</span><button data-act="editFast" data-id="${esc(h.id)}" aria-label="Editar ayuno" class="mini">✏</button><button data-act="delFast" data-id="${esc(h.id)}" aria-label="Borrar ayuno" class="mini">✕</button></div>`).join('')
+      + (all.length > 10 ? `<button class="fld" style="margin-top:8px" data-act="histMore">${histAll ? 'Ver solo los últimos 10' : 'Ver todos (' + all.length + ')'}</button>` : '');
+  }
+  function fastModal(h) {
+    const e = !!h, s = e ? h.startTs : now() - 16 * 3600000, f = e ? h.endTs : now();
+    modal(`<h2>${e ? 'Editar ayuno' : 'Agregar ayuno'}</h2><label for="hsIn">Inicio (cuándo dejaste de comer)</label>${dtField('hsIn', toInput(s))}
+      <label for="heIn">Término (cuándo volviste a comer)</label>${dtField('heIn', toInput(f))}
+      <label for="hpIn">Horas planificadas</label><input id="hpIn" inputmode="decimal" class="fld" value="${e ? h.plannedH : 16}">
+      <p class="muted">Se recalculan las horas reales y si cumpliste el ayuno.</p>
+      <div class="row" style="margin-top:12px"><button class="primary" data-act="saveFast" data-id="${e ? esc(h.id) : ''}">Guardar</button><button data-act="closeModal">Cancelar</button></div>`);
   }
   function liveAyuno() {
     const st = E.status(D, now()), rb = $('#ringBox'); if (!rb) return;
@@ -572,6 +586,16 @@
       toast(r.completed ? (E.prizesAvailable(D) > before ? '🎁 ¡Completaste tu meta semanal! Ganaste un premio.' : '✅ ¡Ayuno completado al 100%!') : 'Ayuno terminado (no llegó al 100% de las horas).');
     }
     else if (a === 'adjStart') adjModal();
+    else if (a === 'discardCur') { if (confirm('¿Descartar el ayuno en curso? No se guarda en el historial (úsalo si lo iniciaste por error).')) { E.discardCurrent(D); save(); render(); toast('Ayuno descartado. Puedes comenzar uno nuevo.'); } }
+    else if (a === 'histMore') { histAll = !histAll; render(); }
+    else if (a === 'addFast') fastModal(null);
+    else if (a === 'editFast') { const h = D.history.find(x => x.id === b.dataset.id); if (h) fastModal(h); }
+    else if (a === 'saveFast') {
+      const s = fromInput(dtGet('hsIn')), f = fromInput(dtGet('heIn')), p = parseFloat(String($('#hpIn').value).replace(',', '.'));
+      const r = b.dataset.id ? E.editFast(D, b.dataset.id, s, f, p, now()) : E.addFast(D, s, f, p, now());
+      if (r.error) return toast(r.error); save(); closeModal(); render(); toast('Ayuno guardado.');
+    }
+    else if (a === 'delFast') { if (confirm('¿Borrar este ayuno del historial?')) { E.deleteFast(D, b.dataset.id); save(); render(); toast('Ayuno borrado.'); } }
     else if (a === 'adjOk') { const t = fromInput(dtGet('stIn')); if (t == null) return toast('Indica una hora válida.'); const r = E.setStart(D, t, now()); if (r.error) return toast(r.error); save(); closeModal(); render(); }
     else if (a === 'addW') {
       const p = num($('#wPeso').value), c = num($('#wCin').value), cd = num($('#wCad').value), d = dtGet('wDate', true);
