@@ -21,7 +21,7 @@
     const opt = (a, b, sel, f) => { let o = ''; for (let i = a; i <= b; i++) o += `<option value="${i}"${i === sel ? ' selected' : ''}>${f ? f(i) : pad(i)}</option>`; return o; };
     const sel = (k, a, b, cur, f, lab) => `<select id="${id}_${k}" aria-label="${lab}">${opt(a, b, cur, f)}</select>`;
     return `<div class="dtf" id="${id}"><div class="row nw">${sel('d', 1, 31, d.getDate(), String, 'Día')}${sel('m', 1, 12, d.getMonth() + 1, i => MESES[i - 1].slice(0, 3), 'Mes')}${sel('y', y0 - 1, y0 + 2, d.getFullYear(), String, 'Año')}</div>`
-      + (dateOnly ? '' : `<div class="row nw" style="margin-top:6px"><span class="muted">Hora (00-23)</span>${sel('h', 0, 23, d.getHours(), null, 'Hora')}<b>:</b>${sel('i', 0, 59, d.getMinutes(), null, 'Minutos')}</div>`) + '</div>';
+      + (dateOnly ? '' : `<div class="row nw" style="margin-top:6px"><span class="muted">Hora</span><input type="time" id="${id}_t" value="${pad(d.getHours())}:${pad(d.getMinutes())}" aria-label="Hora" class="tm"></div>`) + '</div>';
   };
   /* fecha de nacimiento: selectores vacíos hasta que se elige (no inventa una fecha) */
   const nacField = (id, v) => {
@@ -34,11 +34,13 @@
     const g = k => { const e = document.getElementById(id + '_' + k); return e ? parseInt(e.value, 10) : 0; };
     const y = g('y'), m = g('m'), dm = new Date(y, m, 0).getDate(), d = Math.min(g('d'), dm);
     const ds = y + '-' + pad(m) + '-' + pad(d);
-    return dateOnly ? ds : ds + 'T' + pad(g('h')) + ':' + pad(g('i'));
+    if (dateOnly) return ds;
+    const te = document.getElementById(id + '_t'), tv = te && /^\d{2}:\d{2}/.test(te.value) ? te.value.slice(0, 5) : '00:00';
+    return ds + 'T' + tv;
   };
   const dtSet = (id, v) => {
     const d = new Date(v), set = (k, n) => { const e = document.getElementById(id + '_' + k); if (e) e.value = String(n); };
-    set('d', d.getDate()); set('m', d.getMonth() + 1); set('y', d.getFullYear()); set('h', d.getHours()); set('i', d.getMinutes());
+    set('d', d.getDate()); set('m', d.getMonth() + 1); set('y', d.getFullYear()); set('t', pad(d.getHours()) + ':' + pad(d.getMinutes()));
   };
   const num = v => { const n = parseFloat(String(v).replace(',', '.')); return isNaN(n) ? null : n; };
   /* Edad y ayunos largos: mensaje de bloqueo y aviso de salud antes de 24 h o más */
