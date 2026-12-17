@@ -1,8 +1,9 @@
 /* medidas.js — Medidas compartidas (peso, cintura, cadera, estatura) entre Mi rutina, AyuNova y Calorías.
    La misma copia va en las 3 apps. Comparten el origen cluimi14.github.io, por eso comparten localStorage.
-   Clave: cl_medidas_v1 = { v:1, est:{v,t,s}|null, per:{nac:{v,t},sexo:{v,t}}, plan:{obj,target,grams,start,startW,t}|null, reg:{ 'AAAA-MM-DD': { peso:{v,t}, cint:{v,t}, cad:{v,t} } } }
+   Clave: cl_medidas_v1 = { v:1, est:{v,t,s}|null, per:{nac:{v,t},sexo:{v,t}}, plan:{obj,target,grams,start,startW,gnow?,cambios?,t}|null, reg:{ 'AAAA-MM-DD': { peso:{v,t}, cint:{v,t}, cad:{v,t} } } }
    per.nac = fecha de nacimiento AAAA-MM-DD (la edad se calcula, nunca se guarda); per.sexo = H | M | N (no definido) | P (prefiere no contestar).
-   plan = plan de peso de Gramo a Gramo (se muestra igual en las 3 apps).
+   plan = plan de peso de Gramo a Gramo (se muestra igual en las 3 apps). grams/start/startW = plan INICIAL (fijo hasta reiniciar);
+   gnow = g/semana vigente (0 = igual a grams); cambios = [{f:fecha, g:g/sem, rate}] cada cambio de ritmo (máx. 60).
    v = valor (null = borrado), t = momento de la edición (manda el más nuevo por campo). Un registro por fecha.
    Si algo falla (almacenamiento bloqueado, versión futura), las funciones no hacen nada y cada app sigue sola. */
 (function (root) {
@@ -29,6 +30,12 @@
     var a = +hoy.slice(0, 4) - +nac.slice(0, 4), md = hoy.slice(5) < nac.slice(5);
     return md ? a - 1 : a;
   }
+  function cambiosOk(c) {
+    if (!Array.isArray(c)) return [];
+    return c.filter(function (x) { return x && validDate(x.f) && isNum(x.g) && x.g >= 0 && x.g <= 3000; })
+      .map(function (x) { return { f: x.f, g: Math.round(x.g), rate: String(x.rate || '').slice(0, 4) }; })
+      .sort(function (a, b) { return a.f < b.f ? -1 : a.f > b.f ? 1 : 0; }).slice(-60);
+  }
   function planOk(p) {
     return p && typeof p === 'object' && OBJS.indexOf(p.obj) >= 0 && isNum(p.t) && isNum(p.target) && p.target >= 0 && p.target <= 400 && (p.target === 0 || p.target >= 20) &&
       isNum(p.grams) && p.grams >= 0 && p.grams <= 3000 && validDate(p.start) && isNum(p.startW) && p.startW >= 20 && p.startW <= 400;
@@ -43,7 +50,7 @@
       if (raw.per.nac && isNum(raw.per.nac.t) && nacOk(raw.per.nac.v)) o.per.nac = { v: raw.per.nac.v, t: raw.per.nac.t };
       if (raw.per.sexo && isNum(raw.per.sexo.t) && SEXOS.indexOf(raw.per.sexo.v) >= 0) o.per.sexo = { v: raw.per.sexo.v, t: raw.per.sexo.t };
     }
-    if (planOk(raw.plan)) o.plan = { obj: raw.plan.obj, target: raw.plan.target, grams: Math.round(raw.plan.grams), start: raw.plan.start, startW: raw.plan.startW, t: raw.plan.t };
+    if (planOk(raw.plan)) o.plan = { obj: raw.plan.obj, target: raw.plan.target, grams: Math.round(raw.plan.grams), start: raw.plan.start, startW: raw.plan.startW, gnow: isNum(raw.plan.gnow) && raw.plan.gnow >= 0 && raw.plan.gnow <= 3000 ? Math.round(raw.plan.gnow) : 0, cambios: cambiosOk(raw.plan.cambios), t: raw.plan.t };
     var reg = raw.reg && typeof raw.reg === 'object' ? raw.reg : {};
     Object.keys(reg).forEach(function (f) {
       if (!validDate(f) || !reg[f] || typeof reg[f] !== 'object') return;
@@ -177,12 +184,14 @@
     setPlan: function (app, campos) {
       var st = load(); if (!st || !campos) return false; var cur = st.plan || {}, t = Date.now();
       var n = { obj: campos.obj !== undefined ? campos.obj : cur.obj, target: campos.target !== undefined ? campos.target : cur.target, grams: campos.grams !== undefined ? campos.grams : cur.grams,
-        start: campos.start !== undefined ? campos.start : cur.start, startW: campos.startW !== undefined ? campos.startW : cur.startW, t: cur.t >= t ? cur.t + 1 : t };
+        start: campos.start !== undefined ? campos.start : cur.start, startW: campos.startW !== undefined ? campos.startW : cur.startW,
+        gnow: campos.gnow !== undefined ? campos.gnow : cur.gnow || 0, cambios: campos.cambios !== undefined ? cambiosOk(campos.cambios) : cur.cambios || [], t: cur.t >= t ? cur.t + 1 : t };
+      if (!isNum(n.gnow) || n.gnow < 0 || n.gnow > 3000) return false;
       if (!planOk(n)) return false; st.plan = n; return save(clean(st));
     },
     importarPlan: function (app, p) { // solo si no hay plan compartido todavía
       var st = load(); if (!st || st.plan || !p) return false;
-      var n = { obj: p.obj, target: p.target, grams: p.grams, start: p.start, startW: p.startW, t: 0 };
+      var n = { obj: p.obj, target: p.target, grams: p.grams, start: p.start, startW: p.startW, gnow: p.gnow || 0, cambios: cambiosOk(p.cambios), t: 0 };
       if (!planOk(n)) return false; st.plan = n; return save(clean(st));
     },
     edadDe: edadDe, hoy: hoyIso, SEXOS: SEXOS,
