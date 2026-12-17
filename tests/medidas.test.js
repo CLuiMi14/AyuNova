@@ -93,4 +93,11 @@ t('plan compartido: valida, edita inicio y no se pierde al guardar medidas', () 
   CLM.set('ayunova', '2026-12-17', { peso: 103 }); assert.strictEqual(CLM.plan().startW, 103.6);
   assert.strictEqual(CLM.setPlan('x', { grams: 99999 }), false);
 });
+t('plan compartido guarda gnow y cambios (ordenados, máx. 60) y los conserva al editar el inicio', () => {
+  const p = { obj: 'Bajar', target: 90, grams: 1000, start: '2026-12-15', startW: 103.6, gnow: 600, cambios: [{ f: '2026-12-29', g: 600, rate: 'nor' }, { f: '2026-12-22', g: 800, rate: 'agr' }, { f: 'mala', g: 1 }] };
+  assert.strictEqual(CLM.importarPlan('calorias', p), true); const q = CLM.plan();
+  assert.strictEqual(q.gnow, 600); assert.deepStrictEqual(q.cambios.map(c => c.f), ['2026-12-22', '2026-12-29']);
+  assert.strictEqual(CLM.setPlan('mirutina', { start: '2026-12-16' }), true); assert.strictEqual(CLM.plan().gnow, 600); assert.strictEqual(CLM.plan().cambios.length, 2);
+  assert.strictEqual(CLM.setPlan('calorias', { gnow: 99999 }), false);
+});
 console.log(n + ' pruebas OK');

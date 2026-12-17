@@ -20,11 +20,30 @@
     var kg = plan.grams / 1000 * Math.max(0, diff(plan.start, f) / SEM);
     return plan.obj === 'Subir' ? Math.min(plan.startW + kg, plan.target) : Math.max(plan.startW - kg, plan.target);
   }
+  /* Plan INICIAL (fijo hasta que se reinicie la comparación): fechas del 50% y de la meta desde start/startW al ritmo inicial. */
+  function planInicial(plan) {
+    if (!plan || !plan.grams || !plan.target || plan.obj === 'Mantener') return null;
+    var gap = Math.abs(plan.startW - plan.target), sem = gap / (plan.grams / 1000);
+    return { fMitad: add(plan.start, Math.ceil(sem / 2 * SEM)), fMeta: add(plan.start, Math.ceil(sem * SEM)) };
+  }
+  /* Peso esperado con los cambios de ritmo: tramos desde el inicio; cada cambio usa el peso que tocaba ese día. */
+  function esperadoVig(plan, f) {
+    if (!plan || !plan.grams || !plan.target) return null;
+    var seg = [{ f: plan.start, g: plan.grams }].concat((plan.cambios || []).filter(function (c) { return c.f > plan.start; })), w = plan.startW, i, dir = plan.obj === 'Subir' ? 1 : -1, lim = plan.target;
+    for (i = 0; i < seg.length; i++) {
+      var fin = i + 1 < seg.length ? seg[i + 1].f : null, hasta = fin && fin < f ? fin : f;
+      if (hasta > seg[i].f) w += dir * seg[i].g / 1000 * diff(seg[i].f, hasta) / SEM;
+      w = dir < 0 ? Math.max(w, lim) : Math.min(w, lim);
+      if (!fin || fin >= f) break;
+    }
+    return w;
+  }
   /* Hitos recalculados desde el ÚLTIMO pesaje {f,v} al ritmo del plan:
      mitad = punto medio entre ese peso y la meta; meta = llegada a la meta. Si cambia el último pesaje, cambian las fechas. */
+  function gVig(plan) { return plan.gnow > 0 ? plan.gnow : plan.grams; } // g por semana vigente
   function hitos(plan, ult) {
     if (!plan || !ult || !plan.grams || !plan.target || plan.obj === 'Mantener') return null;
-    var gap = Math.abs(ult.v - plan.target), r = plan.grams / 1000; // kg por semana
+    var gap = Math.abs(ult.v - plan.target), r = gVig(plan) / 1000; // kg por semana (ritmo vigente)
     if (gap < 0.05) return { lograda: true };
     var semMeta = gap / r;
     return { lograda: false, pesoMitad: (ult.v + plan.target) / 2, fMitad: add(ult.f, Math.ceil(semMeta / 2 * SEM)), fMeta: add(ult.f, Math.ceil(semMeta * SEM)), desde: ult.f, kgSem: r };
@@ -61,7 +80,7 @@
     for (v = Math.ceil(o.y0 / st) * st; v <= o.y1 + 1e-9; v += st) g += '<line x1="' + l + '" x2="' + (W - r) + '" y1="' + Y(v) + '" y2="' + Y(v) + '" stroke="#e4e8e1"/><text x="' + (l - 5) + '" y="' + (Y(v) + 4) + '" font-size="11" text-anchor="end" fill="#5b6a60">' + f1(v) + '</text>';
     (o.ticks || []).forEach(function (k) { if (k.x >= o.x0 && k.x <= o.x1) g += '<line x1="' + X(k.x) + '" x2="' + X(k.x) + '" y1="' + t + '" y2="' + (H - b) + '" stroke="#e8ebe4"/><text x="' + X(k.x) + '" y="' + (H - 8) + '" font-size="11" text-anchor="middle" fill="#5b6a60">' + k.t + '</text>'; });
     g += '<line x1="' + X(0) + '" x2="' + X(0) + '" y1="' + t + '" y2="' + (H - b) + '" stroke="#999" stroke-dasharray="3 3"/><text x="' + (X(0) + 3) + '" y="' + (t + 9) + '" font-size="10" fill="#888">hoy</text>';
-    (o.vl || []).forEach(function (m) { if (m.x >= o.x0 && m.x <= o.x1) g += '<line x1="' + X(m.x) + '" x2="' + X(m.x) + '" y1="' + t + '" y2="' + (H - b) + '" stroke="' + m.c + '" stroke-dasharray="3 3"/><text x="' + (X(m.x) + 3) + '" y="' + (H - b - 4) + '" font-size="10" fill="' + m.c + '">' + esc(m.t) + '</text>'; });
+    (o.vl || []).forEach(function (m, i) { if (m.x >= o.x0 && m.x <= o.x1) g += '<line x1="' + X(m.x) + '" x2="' + X(m.x) + '" y1="' + t + '" y2="' + (H - b) + '" stroke="' + m.c + '" stroke-dasharray="3 3"/><text x="' + (X(m.x) + 3) + '" y="' + (H - b - 4 - (i % 3) * 12) + '" font-size="10" fill="' + m.c + '">' + esc(m.t) + '</text>'; });
     (o.hl || []).forEach(function (h) { g += '<line x1="' + l + '" x2="' + (W - r) + '" y1="' + Y(h.v) + '" y2="' + Y(h.v) + '" stroke="' + h.c + '" stroke-width="1.5" stroke-dasharray="6 4"/><text x="' + (W - r) + '" y="' + (Y(h.v) - 4) + '" font-size="11" text-anchor="end" fill="' + h.c + '">' + esc(h.t) + '</text>'; });
     o.series.forEach(function (s) {
       if (s.pts.length > 1) g += '<polyline points="' + s.pts.map(function (p) { return X(p.x).toFixed(1) + ',' + Y(p.y).toFixed(1); }).join(' ') + '" fill="none" stroke="' + s.c + '" stroke-width="' + (s.w || 3) + '"' + (s.dash ? ' stroke-dasharray="' + s.dash + '"' : '') + ' stroke-linejoin="round"/>';
@@ -99,16 +118,25 @@
         var pe = diff(hoy, add(plan.start, Math.ceil(Math.abs(plan.startW - plan.target) / (plan.grams / 1000) * SEM)));
         var a = Math.max(x0, xi), z = Math.min(x1, pe);
         if (z > a) { var pa = { x: a, y: esperado(plan, add(hoy, a)) }, pz = { x: z, y: esperado(plan, add(hoy, z)) }; ser.unshift({ pts: [pa, pz], c: AZ, w: 2, dash: '2 3' }); ys.push(pa.y, pz.y); }
+        var camb = (plan.cambios || []).filter(function (c) { return c.f > plan.start; });
+        camb.forEach(function (c) { var xc = diff(hoy, c.f); if (xc >= x0 && xc <= x1) vl.push({ x: xc, c: OR, t: 'Ritmo ' + fmt(c.f) }); });
+        if (camb.length) { // tendencia vigente: desde el primer cambio, con el ritmo nuevo (la inicial sigue visible)
+          var xc0 = Math.max(x0, diff(hoy, camb[0].f)), zz = Math.min(x1, diff(hoy, add(plan.start, 3650))), vp = [], q;
+          for (q = xc0; q <= x1; q += Math.max(1, Math.floor((x1 - xc0) / 12))) vp.push({ x: q, y: esperadoVig(plan, add(hoy, q)) });
+          vp.push({ x: x1, y: esperadoVig(plan, add(hoy, x1)) });
+          if (vp.length > 1) { ser.unshift({ pts: vp, c: '#d9862b', w: 2, dash: '5 3' }); vp.forEach(function (p) { ys.push(p.y); }); }
+        }
         h = ult ? hitos(plan, { f: ult.f, v: ult.y }) : null;
         if (h && !h.lograda) {
           var xu = ult.x, xm = diff(hoy, h.fMitad), xf = diff(hoy, h.fMeta), xe = Math.min(x1, xf);
           if (xe > xu) { var ye = ult.y + (plan.target - ult.y) * ((xe - xu) / (xf - xu)); ser.push({ pts: [{ x: xu, y: ult.y }, { x: xe, y: ye }], c: AZ, w: 2.5, dash: '8 4' }); ys.push(ye); }
           pts.push({ x: xm, y: h.pesoMitad, c: OR }, { x: xf, y: plan.target, c: '#1d8a5b' });
         }
-        leg += ' &nbsp; <b style="color:' + AZ + '">┅</b> Esperado por plan &nbsp; <b style="color:' + AZ + '">╌</b> Desde último pesaje &nbsp; <b style="color:#1d8a5b">╌</b> Meta';
+        leg += ' &nbsp; <b style="color:' + AZ + '">┅</b> Plan inicial' + (camb.length ? ' &nbsp; <b style="color:#d9862b">╌</b> Ritmo vigente' : '') + ' &nbsp; <b style="color:' + AZ + '">╌</b> Desde último pesaje &nbsp; <b style="color:#1d8a5b">╌</b> Meta';
         var an = ult ? animo(plan, { v: ult.y }, hoy) : null;
         if (an) extra += '<div style="' + card + ';background:#eef6f0;border-color:#cfe3d5"><div style="font-weight:700;font-size:15px">' + an.t + '</div><div style="font-size:13px;color:#555;margin-top:2px">' + an.s + '</div></div>';
-        if (h && !h.lograda) extra += '<div style="' + card + ';line-height:1.6"><div style="white-space:nowrap">🎯 <b>50% de la meta</b>: ' + fmtL(h.fMitad) + ' · ' + f1(h.pesoMitad) + ' kg</div><div style="white-space:nowrap">🏁 <b>Meta ' + f1(plan.target) + ' kg</b>: ' + fmtL(h.fMeta) + '</div>' +
+        var pi = planInicial(plan), pini = pi ? '<div style="font-size:12px;color:#777;white-space:nowrap;line-height:1.4">Plan inicial 50%: ' + fmtL(pi.fMitad) + '</div><div style="font-size:12px;color:#777;white-space:nowrap;line-height:1.4">Plan inicial meta: ' + fmtL(pi.fMeta) + '</div>' : '';
+        if (h && !h.lograda) extra += '<div style="' + card + ';line-height:1.6"><div style="white-space:nowrap">🎯 <b>50% de la meta</b>: ' + fmtL(h.fMitad) + ' · ' + f1(h.pesoMitad) + ' kg</div><div style="white-space:nowrap">🏁 <b>Meta ' + f1(plan.target) + ' kg</b>: ' + fmtL(h.fMeta) + '</div>' + pini +
           '<div style="font-size:12px;color:#777;margin-top:4px;line-height:1.4">Desde tu último pesaje (' + fmtL(h.desde) + ', ' + f1(ult.y) + ' kg) al ritmo de tu plan (' + f1(h.kgSem) + ' kg por semana). Se recalcula con cada pesaje.</div></div>';
         else if (h && h.lograda) extra += '<div style="' + card + '">🏁 <b>¡Llegaste a tu meta de ' + f1(plan.target) + ' kg!</b></div>';
       } else extra = '<div style="' + card + ';font-size:13px;color:#666">Define tu plan en Gramo a Gramo (meta y ritmo) para ver la línea esperada, la meta y las fechas del 50% y de llegada.</div>';
@@ -129,7 +157,7 @@
 
   function redraw() { var el = root.document && root.document.getElementById('clg'); if (el) el.outerHTML = html(); }
   var CLG = {
-    esperado: esperado, hitos: hitos, marcas: marcas, animo: animo, html: html, _st: ST,
+    esperado: esperado, esperadoVig: esperadoVig, planInicial: planInicial, hitos: hitos, marcas: marcas, animo: animo, html: html, _st: ST,
     go: function (k, v) { ST[k] = k === 'ed' ? !!v : v; ST.err = ''; redraw(); },
     guardarInicio: function () {
       var d = root.document, f = d.getElementById('clg-f').value, w = parseFloat(String(d.getElementById('clg-w').value).replace(',', '.'));
