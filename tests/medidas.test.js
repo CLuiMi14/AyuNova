@@ -74,4 +74,23 @@ t('copia única y vistoEn', () => {
   CLM.copiaUnica('a', { x: 1 }); CLM.copiaUnica('a', { x: 2 }); assert.strictEqual(JSON.parse(store.cl_medidas_v1_antes_a).d.x, 1);
   CLM.marcar('mirutina'); CLM.marcar('ayunova'); const v = CLM.vistoEn('ayunova'); assert.deepStrictEqual(v.map(x => x.app), ['mirutina']);
 });
+t('fecha de nacimiento y sexo: edad calculada, no se pisa con importar', () => {
+  assert.strictEqual(CLM.setPersona('mirutina', { nac: '1985-03-15', sexo: 'N' }), true);
+  let p = CLM.persona(); assert.strictEqual(p.nac, '1985-03-15'); assert.strictEqual(p.sexo, 'N'); assert.ok(p.edad >= 40);
+  assert.strictEqual(CLM.importarPersona('calorias', '1990-01-01', 'H'), false); // ya había: no pisa
+  assert.strictEqual(CLM.persona().nac, '1985-03-15');
+  assert.strictEqual(CLM.setPersona('x', { nac: '2999-01-01' }), false); assert.strictEqual(CLM.setPersona('x', { sexo: 'Z' }), false);
+});
+t('importarPersona llena solo si falta; edadDe cuenta cumpleaños', () => {
+  assert.strictEqual(CLM.importarPersona('ayunova', '1985-12-18', 'P'), true);
+  assert.strictEqual(CLM.edadDe('1985-12-18', '2026-12-17'), 40); assert.strictEqual(CLM.edadDe('1985-12-17', '2026-12-17'), 41);
+  assert.strictEqual(CLM.persona().sexo, 'P');
+});
+t('plan compartido: valida, edita inicio y no se pierde al guardar medidas', () => {
+  const p = { obj: 'Bajar', target: 90, grams: 1000, start: '2026-12-15', startW: 103.6 };
+  assert.strictEqual(CLM.importarPlan('calorias', p), true); assert.strictEqual(CLM.importarPlan('x', Object.assign({}, p, { target: 80 })), false);
+  assert.strictEqual(CLM.setPlan('mirutina', { start: '2026-12-16' }), true); assert.strictEqual(CLM.plan().start, '2026-12-16'); assert.strictEqual(CLM.plan().target, 90);
+  CLM.set('ayunova', '2026-12-17', { peso: 103 }); assert.strictEqual(CLM.plan().startW, 103.6);
+  assert.strictEqual(CLM.setPlan('x', { grams: 99999 }), false);
+});
 console.log(n + ' pruebas OK');

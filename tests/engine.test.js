@@ -124,4 +124,9 @@ t('estadísticas: horas por semana/mes y meta guardada', () => {
   assert.strictEqual(E.monthsStat(d, now, 12).length, 12);
   const mg = E.migrate(JSON.parse(JSON.stringify(d)), 0); assert.deepStrictEqual(mg.goals, d.goals);
 });
+t('edad desde fecha de nacimiento (cumpleaños) y migrate la recalcula', () => {
+  assert.strictEqual(E.ageFromBirth('1985-12-18', '2026-12-17'), 40); assert.strictEqual(E.ageFromBirth('1985-12-17', '2026-12-17'), 41); assert.strictEqual(E.ageFromBirth('2999-01-01', '2026-12-17'), null); assert.strictEqual(E.ageFromBirth(null), null);
+  const d = E.migrate({ v: 1, profile: { alturaCm: 175, edad: 99, nac: '2015-06-01', sexo: 'P' } }); assert.strictEqual(d.profile.sexo, 'P'); assert.ok(d.profile.edad < 20);
+  const v = E.migrate({ v: 1, profile: { edad: 30, nac: 'basura', sexo: 'Z' } }); assert.strictEqual(v.profile.edad, 30); assert.strictEqual(v.profile.nac, null); assert.strictEqual(v.profile.sexo, null);
+});
 console.log(n + ' pruebas OK');
