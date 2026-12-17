@@ -1,6 +1,8 @@
 /* medidas.js — Medidas compartidas (peso, cintura, cadera, estatura) entre Mi rutina, AyuNova y Calorías.
    La misma copia va en las 3 apps. Comparten el origen cluimi14.github.io, por eso comparten localStorage.
-   Clave: cl_medidas_v1 = { v:1, est:{v,t,s}|null, reg:{ 'AAAA-MM-DD': { peso:{v,t}, cint:{v,t}, cad:{v,t} } } }
+   Clave: cl_medidas_v1 = { v:1, est:{v,t,s}|null, per:{nac:{v,t},sexo:{v,t}}, plan:{obj,target,grams,start,startW,t}|null, reg:{ 'AAAA-MM-DD': { peso:{v,t}, cint:{v,t}, cad:{v,t} } } }
+   per.nac = fecha de nacimiento AAAA-MM-DD (la edad se calcula, nunca se guarda); per.sexo = H | M | N (no definido) | P (prefiere no contestar).
+   plan = plan de peso de Gramo a Gramo (se muestra igual en las 3 apps).
    v = valor (null = borrado), t = momento de la edición (manda el más nuevo por campo). Un registro por fecha.
    Si algo falla (almacenamiento bloqueado, versión futura), las funciones no hacen nada y cada app sigue sola. */
 (function (root) {
@@ -18,13 +20,30 @@
     var d = new Date(f + 'T12:00:00Z'); return !isNaN(d.getTime()) && d.toISOString().slice(0, 10) === f;
   }
   function noonOf(f) { return Math.min(Date.parse(f + 'T12:00:00Z'), Date.now()); } // t de un registro importado: su fecha (nunca futuro)
-  function empty() { return { v: VERSION, est: null, reg: {} }; }
+  function empty() { return { v: VERSION, est: null, per: {}, plan: null, reg: {} }; }
+  var SEXOS = ['H', 'M', 'N', 'P'], OBJS = ['Bajar', 'Subir', 'Mantener'];
+  function hoyIso() { var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; }; return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); }
+  function nacOk(f) { return validDate(f) && f >= '1900-01-01' && f <= hoyIso(); }
+  function edadDe(nac, hoy) { // años cumplidos; null si la fecha no sirve
+    if (!nacOk(nac)) return null; hoy = hoy || hoyIso();
+    var a = +hoy.slice(0, 4) - +nac.slice(0, 4), md = hoy.slice(5) < nac.slice(5);
+    return md ? a - 1 : a;
+  }
+  function planOk(p) {
+    return p && typeof p === 'object' && OBJS.indexOf(p.obj) >= 0 && isNum(p.t) && isNum(p.target) && p.target >= 0 && p.target <= 400 && (p.target === 0 || p.target >= 20) &&
+      isNum(p.grams) && p.grams >= 0 && p.grams <= 3000 && validDate(p.start) && isNum(p.startW) && p.startW >= 20 && p.startW <= 400;
+  }
 
   function clean(raw) {
     if (!raw || typeof raw !== 'object') return empty();
     if (raw.v > VERSION) return null; // la escribió una versión más nueva: no tocar
     var o = empty();
     if (raw.est && isNum(raw.est.t) && okVal('est', raw.est.v) && raw.est.v !== null) o.est = { v: raw.est.v, t: raw.est.t, s: String(raw.est.s || '').slice(0, 20) };
+    if (raw.per && typeof raw.per === 'object') {
+      if (raw.per.nac && isNum(raw.per.nac.t) && nacOk(raw.per.nac.v)) o.per.nac = { v: raw.per.nac.v, t: raw.per.nac.t };
+      if (raw.per.sexo && isNum(raw.per.sexo.t) && SEXOS.indexOf(raw.per.sexo.v) >= 0) o.per.sexo = { v: raw.per.sexo.v, t: raw.per.sexo.t };
+    }
+    if (planOk(raw.plan)) o.plan = { obj: raw.plan.obj, target: raw.plan.target, grams: Math.round(raw.plan.grams), start: raw.plan.start, startW: raw.plan.startW, t: raw.plan.t };
     var reg = raw.reg && typeof raw.reg === 'object' ? raw.reg : {};
     Object.keys(reg).forEach(function (f) {
       if (!validDate(f) || !reg[f] || typeof reg[f] !== 'object') return;
@@ -134,6 +153,39 @@
       var st = load(); if (st && st.est) out.est = st.est.v;
       return out;
     },
+    /* Fecha de nacimiento y sexo (compartidos). Devuelve {nac, sexo, edad} (null si no hay). */
+    persona: function () {
+      var st = load(), p = st && st.per || {}, nac = p.nac ? p.nac.v : null;
+      return { nac: nac, sexo: p.sexo ? p.sexo.v : null, edad: nac ? edadDe(nac) : null };
+    },
+    /* campos: {nac, sexo}; undefined = no tocar. Devuelve false si algo no sirve. */
+    setPersona: function (app, campos) {
+      var st = load(); if (!st || !campos) return false; var t = Date.now(), any = false;
+      if (campos.nac !== undefined) { if (!nacOk(campos.nac)) return false; var c = st.per.nac; st.per.nac = { v: campos.nac, t: c && c.t >= t ? c.t + 1 : t }; any = true; }
+      if (campos.sexo !== undefined) { if (SEXOS.indexOf(campos.sexo) < 0) return false; var d = st.per.sexo; st.per.sexo = { v: campos.sexo, t: d && d.t >= t ? d.t + 1 : t }; any = true; }
+      return any ? save(clean(st)) : false;
+    },
+    /* Copia a la memoria compartida lo que la app tenía de antes, solo si falta ahí (no pisa nada). */
+    importarPersona: function (app, nac, sexo) {
+      var st = load(); if (!st) return false; var any = false;
+      if (nac && !st.per.nac && nacOk(nac)) { st.per.nac = { v: nac, t: 0 }; any = true; }
+      if (sexo && !st.per.sexo && SEXOS.indexOf(sexo) >= 0) { st.per.sexo = { v: sexo, t: 0 }; any = true; }
+      return any ? save(clean(st)) : false;
+    },
+    /* Plan de peso compartido. campos: {obj,target,grams,start,startW}; completa lo que falte con el plan actual. */
+    plan: function () { var st = load(); return st && st.plan ? st.plan : null; },
+    setPlan: function (app, campos) {
+      var st = load(); if (!st || !campos) return false; var cur = st.plan || {}, t = Date.now();
+      var n = { obj: campos.obj !== undefined ? campos.obj : cur.obj, target: campos.target !== undefined ? campos.target : cur.target, grams: campos.grams !== undefined ? campos.grams : cur.grams,
+        start: campos.start !== undefined ? campos.start : cur.start, startW: campos.startW !== undefined ? campos.startW : cur.startW, t: cur.t >= t ? cur.t + 1 : t };
+      if (!planOk(n)) return false; st.plan = n; return save(clean(st));
+    },
+    importarPlan: function (app, p) { // solo si no hay plan compartido todavía
+      var st = load(); if (!st || st.plan || !p) return false;
+      var n = { obj: p.obj, target: p.target, grams: p.grams, start: p.start, startW: p.startW, t: 0 };
+      if (!planOk(n)) return false; st.plan = n; return save(clean(st));
+    },
+    edadDe: edadDe, hoy: hoyIso, SEXOS: SEXOS,
     estatura: function () { var st = load(); return st && st.est ? st.est.v : null; },
 
     /* Copia de seguridad única de lo que tenía la app antes de mezclar */

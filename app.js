@@ -1,7 +1,7 @@
 /* AyuNova - pantallas. La lógica está en engine.js. Datos solo en este dispositivo (localStorage + IndexedDB). */
 (function () {
   'use strict';
-  const E = window.Engine, H = E.H, DAY = E.DAY, APP_VERSION = '1.4.0';
+  const E = window.Engine, H = E.H, DAY = E.DAY, APP_VERSION = '1.5.0';
   const KEY = 'ayunova:data', KEY_LIB = 'ayunova:premios', KEY_UNDO = 'ayunova:antes-restaurar', KEY_PIN = 'ayunova:pin', KEY_WAIT = 'ayunova:pin-espera', KEY_BAD = 'ayunova:danado:';
   const DAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
   const now = () => Date.now();
@@ -23,6 +23,13 @@
     return `<div class="dtf" id="${id}"><div class="row nw">${sel('d', 1, 31, d.getDate(), String, 'Día')}${sel('m', 1, 12, d.getMonth() + 1, i => MESES[i - 1].slice(0, 3), 'Mes')}${sel('y', y0 - 1, y0 + 2, d.getFullYear(), String, 'Año')}</div>`
       + (dateOnly ? '' : `<div class="row nw" style="margin-top:6px"><span class="muted">Hora (00-23)</span>${sel('h', 0, 23, d.getHours(), null, 'Hora')}<b>:</b>${sel('i', 0, 59, d.getMinutes(), null, 'Minutos')}</div>`) + '</div>';
   };
+  /* fecha de nacimiento: selectores vacíos hasta que se elige (no inventa una fecha) */
+  const nacField = (id, v) => {
+    const p = /^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v.split('-').map(Number) : [0, 0, 0], y1 = new Date().getFullYear();
+    const sel = (k, a, b, cur, f, lab) => { let o = `<option value="">${lab}</option>`; for (let i = a; i <= b; i++) o += `<option value="${i}"${i === cur ? ' selected' : ''}>${f ? f(i) : i}</option>`; return `<select id="${id}_${k}" aria-label="${lab}">${o}</select>`; };
+    let years = ''; return `<div class="dtf" id="${id}"><div class="row nw">${sel('d', 1, 31, p[2], null, 'Día')}${sel('m', 1, 12, p[1], i => MESES[i - 1].slice(0, 3), 'Mes')}${sel('y', y1 - 110, y1, p[0], null, 'Año')}</div></div>`;
+  };
+  const nacGet = id => { const g = k => parseInt((document.getElementById(id + '_' + k) || {}).value, 10); const y = g('y'), m = g('m'), d = g('d'); if (!y || !m || !d) return null; if (new Date(y, m, 0).getDate() < d) return null; return y + '-' + pad(m) + '-' + pad(d); };
   const dtGet = (id, dateOnly) => {
     const g = k => { const e = document.getElementById(id + '_' + k); return e ? parseInt(e.value, 10) : 0; };
     const y = g('y'), m = g('m'), dm = new Date(y, m, 0).getDate(), d = Math.min(g('d'), dm);
@@ -447,8 +454,8 @@
     return `${cmChip()}<div class="card"><h2>Registrar</h2><div class="row"><div><label for="wDate">Fecha</label>${dtField('wDate', toInput(now()).slice(0, 10), true)}</div></div>
       <div class="row nw"><div><label for="wPeso">Peso (kg)</label><input id="wPeso" inputmode="decimal" class="fld" placeholder="70,5"></div><div><label for="wCin">Cintura (cm)</label><input id="wCin" inputmode="decimal" class="fld"></div><div><label for="wCad">Cadera (cm)</label><input id="wCad" inputmode="decimal" class="fld"></div></div>
       <p class="muted">${D.profile.alturaCm ? 'IMC se calcula con tu altura: ' + D.profile.alturaCm + ' cm.' : 'Anota tu altura en Datos para calcular el IMC.'}</p><button class="primary fld" data-act="addW">Guardar registro</button></div>
-    <div class="card"><div class="ranges">${ranges.map(r => `<button data-act="range" data-d="${r[0]}" class="${pesoRange === r[0] ? 'sel' : ''}" style="padding:6px 4px;min-height:38px">${r[1]}</button>`).join('')}</div></div>
-    <div class="card">${lineChart('Peso', 'kg', w.map(x => ({ ts: x.ts, v: x.peso })), pesoRange)}<div style="height:10px"></div>${lineChart('Cintura', 'cm', w.map(x => ({ ts: x.ts, v: x.cintura })), pesoRange)}<div style="height:10px"></div>${lineChart('Cadera', 'cm', w.map(x => ({ ts: x.ts, v: x.cadera })), pesoRange)}</div>
+    ${cmOk() && window.CLG ? `<div class="card">${CLG.html('ayunova')}</div>` : `<div class="card"><div class="ranges">${ranges.map(r => `<button data-act="range" data-d="${r[0]}" class="${pesoRange === r[0] ? 'sel' : ''}" style="padding:6px 4px;min-height:38px">${r[1]}</button>`).join('')}</div></div>
+    <div class="card">${lineChart('Peso', 'kg', w.map(x => ({ ts: x.ts, v: x.peso })), pesoRange)}<div style="height:10px"></div>${lineChart('Cintura', 'cm', w.map(x => ({ ts: x.ts, v: x.cintura })), pesoRange)}<div style="height:10px"></div>${lineChart('Cadera', 'cm', w.map(x => ({ ts: x.ts, v: x.cadera })), pesoRange)}</div>`}
     <div class="card"><h3 style="margin-top:0">Historial</h3>${w.length ? w.slice().reverse().map(x => `<div class="hist"><span>${fmtD(x.ts)}</span><span style="flex:1;text-align:right">${esc([x.peso != null ? x.peso + ' kg' : null, x.cintura != null ? 'cint. ' + x.cintura : null, x.cadera != null ? 'cad. ' + x.cadera : null, x.imc ? 'IMC ' + x.imc : null].filter(Boolean).join(' · ') || '—')}</span><button data-act="editW" data-id="${esc(x.id)}" aria-label="Editar" class="mini">✏</button><button data-act="delW" data-id="${esc(x.id)}" aria-label="Borrar" class="mini">✕</button></div>`).join('') : '<p class="muted">Aún no hay registros.</p>'}</div>`;
   }
 
@@ -474,7 +481,15 @@
   let hasCustom = false;
   function vDatos() {
     const s = D.settings, notifOk = 'Notification' in window ? Notification.permission : 'no disponible';
-    return `<div class="card"><h2>Mis datos</h2><div class="row nw"><div><label for="alt">Altura (cm)</label><input id="alt" inputmode="numeric" class="fld" value="${esc(D.profile.alturaCm || '')}"></div><div><label for="edad">Edad</label><input id="edad" inputmode="numeric" class="fld" value="${esc(D.profile.edad || '')}"></div></div><button class="fld primary" style="margin-top:10px" data-act="saveProfile">Guardar</button></div>
+    const per = cmOk() ? CLM.persona() : { nac: D.profile.nac || null, sexo: D.profile.sexo || null, edad: null }, nac = per.nac || D.profile.nac || null, sx = per.sexo || D.profile.sexo || null;
+    const edadTxt = nac ? (E.ageFromBirth(nac) + ' años') : (D.profile.edad ? D.profile.edad + ' años (anotada antes: ingresa tu fecha de nacimiento para reemplazarla)' : 'Ingresa tu fecha de nacimiento');
+    const sexos = [['H', 'Hombre'], ['M', 'Mujer'], ['N', 'No definido'], ['P', 'Prefiero no contestar']];
+    return `<div class="card"><h2>Mis datos</h2><div class="row nw"><div><label for="alt">Altura (cm)</label><input id="alt" inputmode="numeric" class="fld" value="${esc(D.profile.alturaCm || '')}"></div></div>
+      <label>Fecha de nacimiento (se ingresa una vez)</label>${nacField('nac', nac)}
+      <label>Edad (solo lectura)</label><div class="fld" style="background:#efe9da;color:#555">${esc(edadTxt)} 🔒</div>
+      <label>Sexo</label><div id="sexoSel" data-v="${sx || ''}">${sexos.map(s => `<button type="button" data-act="sexo" data-v="${s[0]}" class="${sx === s[0] ? 'sel' : ''}" style="padding:6px 12px;min-height:38px;margin:3px 4px 0 0">${s[1]}</button>`).join('')}</div>
+      <p class="muted">🔗 Fecha de nacimiento y sexo se comparten con Mi rutina y Gramo a Gramo. Gana la edición más reciente.${sx === 'N' || sx === 'P' ? ' Para calorías se usa el punto medio entre Hombre y Mujer.' : ''}</p>
+      <button class="fld primary" style="margin-top:10px" data-act="saveProfile">Guardar</button></div>
     <div class="card"><h2>Alertas</h2><label style="color:var(--text);font-size:15px"><input type="checkbox" id="aBan" ${s.alertBanner ? 'checked' : ''}> Mensaje en pantalla</label><label style="color:var(--text);font-size:15px"><input type="checkbox" id="aSnd" ${s.alertSound ? 'checked' : ''}> Sonido</label>
       <p class="muted">Se avisa al llegar la hora de iniciar y al pasar la hora de término.</p>
       <h3>Sonido</h3><label><input type="radio" name="snd" value="app" ${!s.useCustom ? 'checked' : ''}> Sonido de la app</label>
@@ -588,7 +603,19 @@
     else if (a === 'range') { pesoRange = +b.dataset.d; render(); }
     else if (a === 'cat') { selCat = b.dataset.id; render(); }
     else if (a === 'redeem') { const r = E.redeem(D, lib, selCat, now()); if (r.error) return toast(r.error); save(); render(); toast('🎁 ¡Premio canjeado! Míralo en «Mis premios».'); }
-    else if (a === 'saveProfile') { const h = num($('#alt').value), e = num($('#edad').value); if (h != null && (h < 100 || h > 230)) return toast('La altura va entre 100 y 230 cm.'); if (e != null && (e < 8 || e > 120 || e !== Math.round(e))) return toast('La edad va entre 8 y 120 años (sin decimales).'); const h0 = D.profile.alturaCm; D.profile.alturaCm = h; D.profile.edad = e; save(); if (h != null && h !== h0 && cmOk()) CLM.setEst('ayunova', h); toast(e != null && e < E.ADULT ? 'Datos guardados. Menores de 18: ayunos de máximo ' + E.MINOR_MAX + ' h.' : 'Datos guardados.'); }
+    else if (a === 'sexo') { const bx = $('#sexoSel'); bx.dataset.v = b.dataset.v; bx.querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === b)); }
+    else if (a === 'saveProfile') {
+      const h = num($('#alt').value), nac = nacGet('nac'), sx = ($('#sexoSel') || {}).dataset ? $('#sexoSel').dataset.v : '';
+      if (h != null && (h < 100 || h > 230)) return toast('La altura va entre 100 y 230 cm.');
+      const e = nac ? E.ageFromBirth(nac) : null;
+      if (nac && (e < 8 || e > 120)) return toast('La fecha de nacimiento da una edad fuera de 8 a 120 años.');
+      const h0 = D.profile.alturaCm; D.profile.alturaCm = h;
+      if (nac) { D.profile.nac = nac; D.profile.edad = e; }
+      if (sx) D.profile.sexo = sx;
+      if (cmOk()) CLM.setPersona('ayunova', Object.assign({}, nac ? { nac } : {}, sx ? { sexo: sx } : {}));
+      save(); if (h != null && h !== h0 && cmOk()) CLM.setEst('ayunova', h);
+      toast(e != null && e < E.ADULT ? 'Datos guardados. Menores de 18: ayunos de máximo ' + E.MINOR_MAX + ' h.' : 'Datos guardados.'); render();
+    }
     else if (a === 'testSound') playSound(readSound());
     else if (a === 'testAlert') { fireAlert({ type: 'end', key: 'test' + now() }); }
     else if (a === 'notif') toggleNotif();
@@ -686,12 +713,16 @@
       }
     });
     const e = CLM.estatura(); if (e != null && D.profile.alturaCm !== e) { D.profile.alturaCm = e; ch = true; }
+    const pe = CLM.persona(); // fecha de nacimiento y sexo compartidos; la edad se calcula cada vez
+    if (pe.nac) { if (D.profile.nac !== pe.nac) { D.profile.nac = pe.nac; ch = true; } if (D.profile.edad !== pe.edad) { D.profile.edad = pe.edad; ch = true; } }
+    if (pe.sexo && D.profile.sexo !== pe.sexo) { D.profile.sexo = pe.sexo; ch = true; }
     if (ch) { D.weights.sort((a, b) => a.ts - b.ts); save(); }
     return ch;
   }
   function cmSync() {
     if (!cmOk() || badRaw) return;
     CLM.copiaUnica('ayunova', { weights: D.weights, alturaCm: D.profile.alturaCm });
+    CLM.importarPersona('ayunova', D.profile.nac, D.profile.sexo); // lo de un respaldo solo entra si falta en lo compartido
     const r = CLM.importar('ayunova', cmOwn(), D.profile.alturaCm), c = r && r.conflicts[0]; let t = '';
     if (c) t = 'Medidas: el ' + c.f.split('-').reverse().join('-') + ' había ' + c.otro + ' y quedó ' + c.quedo + '.';
     else if (r && r.est) t = 'Altura distinta en otra app (' + r.est.otro + ' cm). Quedó ' + r.est.quedo + ' cm.';

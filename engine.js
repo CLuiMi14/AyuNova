@@ -11,7 +11,7 @@
   function defaultData(now) {
     return {
       v: VERSION, createdTs: now, lastBackup: null,
-      profile: { alturaCm: null, edad: null },
+      profile: { alturaCm: null, edad: null, nac: null, sexo: null },
       settings: { alertBanner: true, alertSound: true, tone: 'campana', useCustom: false, volume: 80, theme: 'auto', notif: false },
       plan: { days: DEFAULT_HOURS.map(h => ({ h: 20, m: 0, hours: h })), prog: defaultProg() },
       cur: null, history: [], weights: [], goals: {},
@@ -248,7 +248,8 @@
     const out = base;
     out.createdTs = isNum(raw.createdTs) ? raw.createdTs : now;
     out.lastBackup = numOrNull(raw.lastBackup);
-    const pr = raw.profile || {}; out.profile = { alturaCm: numOrNull(pr.alturaCm), edad: numOrNull(pr.edad) };
+    const pr = raw.profile || {}; out.profile = { alturaCm: numOrNull(pr.alturaCm), edad: numOrNull(pr.edad), nac: /^\d{4}-\d{2}-\d{2}$/.test(pr.nac || '') ? pr.nac : null, sexo: ['H', 'M', 'N', 'P'].indexOf(pr.sexo) >= 0 ? pr.sexo : null };
+    if (out.profile.nac) out.profile.edad = ageFromBirth(out.profile.nac); // la edad siempre se calcula desde la fecha
     const s = raw.settings || {}, bs = base.settings, bool = (k) => typeof s[k] === 'boolean' ? s[k] : bs[k];
     out.settings = { alertBanner: bool('alertBanner'), alertSound: bool('alertSound'), useCustom: bool('useCustom'), notif: bool('notif'),
       tone: ['campana', 'pulso', 'suave'].includes(s.tone) ? s.tone : bs.tone, theme: ['auto', 'light', 'dark'].includes(s.theme) ? s.theme : bs.theme,
@@ -276,5 +277,12 @@
     return out;
   }
 
-  return { H, MIN, DAY, VERSION, MINOR_MAX, ADULT, defaultData, dayIdx, startOfDay, atDay, weekStart, weekKey, weeklyGoal, nextSlot, finCalc, unlocks, startFirst, beginAt, plannedEnd, tick, finishFast, setStart, editWeight, weekHoursDone, weekProgress, hoursFor, progExtra, progLevel, progOn, goalFor, setProg, defaultProg, snapGoal, weekStat, monthStat, monthsStat, prizesAvailable, redeem, daily, STAGES, stageIndex, status, addWeight, migrate };
+  /* años cumplidos desde una fecha AAAA-MM-DD (null si no sirve). today = AAAA-MM-DD opcional, para pruebas */
+  function ageFromBirth(nac, today) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(nac || '')) return null;
+    const t = today || (() => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })();
+    if (nac > t || nac < '1900-01-01') return null;
+    return +t.slice(0, 4) - +nac.slice(0, 4) - (t.slice(5) < nac.slice(5) ? 1 : 0);
+  }
+  return { ageFromBirth, H, MIN, DAY, VERSION, MINOR_MAX, ADULT, defaultData, dayIdx, startOfDay, atDay, weekStart, weekKey, weeklyGoal, nextSlot, finCalc, unlocks, startFirst, beginAt, plannedEnd, tick, finishFast, setStart, editWeight, weekHoursDone, weekProgress, hoursFor, progExtra, progLevel, progOn, goalFor, setProg, defaultProg, snapGoal, weekStat, monthStat, monthsStat, prizesAvailable, redeem, daily, STAGES, stageIndex, status, addWeight, migrate };
 });
