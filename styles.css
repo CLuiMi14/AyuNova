@@ -79,3 +79,4 @@ button.mini{min-height:34px;min-width:34px;padding:0 6px;border-radius:10px;flex
 button.link{border:0;background:none;color:var(--muted);text-decoration:underline;min-height:36px}
 @media (min-width:700px){body{max-width:640px}#nav{max-width:640px}}
 .dtf select{min-width:0;flex:1;padding:9px 4px}.dtf .row.nw{gap:6px}.dtf .muted{flex:0 0 auto}
+.dtf input.tm{flex:1;min-width:0;min-height:46px;font-size:18px;text-align:center}
