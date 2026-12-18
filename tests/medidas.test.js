@@ -100,4 +100,11 @@ t('plan compartido guarda gnow y cambios (ordenados, máx. 60) y los conserva al
   assert.strictEqual(CLM.setPlan('mirutina', { start: '2026-12-16' }), true); assert.strictEqual(CLM.plan().gnow, 600); assert.strictEqual(CLM.plan().cambios.length, 2);
   assert.strictEqual(CLM.setPlan('calorias', { gnow: 99999 }), false);
 });
+t('fecha escrita a mano dd/mm/aaaa, con máscara y estado compartido', () => {
+  assert.strictEqual(CLM.parseFecha('14/01/1977'), '1977-01-14'); assert.strictEqual(CLM.parseFecha('1-2-1977'), '1977-02-01'); assert.strictEqual(CLM.parseFecha('31/02/1977'), null); assert.strictEqual(CLM.parseFecha('14/01/2999'), null); assert.strictEqual(CLM.parseFecha('hola'), null);
+  const el = { value: '14011977' }; CLM.mascaraEv(el); assert.strictEqual(el.value, '14/01/1977'); el.value = '1401'; CLM.mascaraEv(el); assert.strictEqual(el.value, '14/01');
+  assert.strictEqual(CLM.fechaTxt('1977-01-14'), '14/01/1977');
+  assert.ok(/Aún no hay fecha/.test(CLM.estadoNac('ayunova'))); CLM.setPersona('mirutina', { nac: '1977-01-14' }); assert.ok(/Guardada y compartida/.test(CLM.estadoNac('ayunova')));
+  CLM.marcar('calorias'); assert.ok(/Gramo a Gramo/.test(CLM.estadoNac('ayunova')));
+});
 console.log(n + ' pruebas OK');

@@ -1,7 +1,7 @@
 /* AyuNova - pantallas. La lógica está en engine.js. Datos solo en este dispositivo (localStorage + IndexedDB). */
 (function () {
   'use strict';
-  const E = window.Engine, H = E.H, DAY = E.DAY, APP_VERSION = '1.5.0';
+  const E = window.Engine, H = E.H, DAY = E.DAY, APP_VERSION = '1.5.1';
   const KEY = 'ayunova:data', KEY_LIB = 'ayunova:premios', KEY_UNDO = 'ayunova:antes-restaurar', KEY_PIN = 'ayunova:pin', KEY_WAIT = 'ayunova:pin-espera', KEY_BAD = 'ayunova:danado:';
   const DAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
   const now = () => Date.now();
@@ -23,13 +23,17 @@
     return `<div class="dtf" id="${id}"><div class="row nw">${sel('d', 1, 31, d.getDate(), String, 'Día')}${sel('m', 1, 12, d.getMonth() + 1, i => MESES[i - 1].slice(0, 3), 'Mes')}${sel('y', y0 - 1, y0 + 2, d.getFullYear(), String, 'Año')}</div>`
       + (dateOnly ? '' : `<div class="row nw" style="margin-top:6px"><span class="muted">Hora (00-23)</span>${sel('h', 0, 23, d.getHours(), null, 'Hora')}<b>:</b>${sel('i', 0, 59, d.getMinutes(), null, 'Minutos')}</div>`) + '</div>';
   };
-  /* fecha de nacimiento: selectores vacíos hasta que se elige (no inventa una fecha) */
-  const nacField = (id, v) => {
-    const p = /^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v.split('-').map(Number) : [0, 0, 0], y1 = new Date().getFullYear();
-    const sel = (k, a, b, cur, f, lab) => { let o = `<option value="">${lab}</option>`; for (let i = a; i <= b; i++) o += `<option value="${i}"${i === cur ? ' selected' : ''}>${f ? f(i) : i}</option>`; return `<select id="${id}_${k}" aria-label="${lab}">${o}</select>`; };
-    let years = ''; return `<div class="dtf" id="${id}"><div class="row nw">${sel('d', 1, 31, p[2], null, 'Día')}${sel('m', 1, 12, p[1], i => MESES[i - 1].slice(0, 3), 'Mes')}${sel('y', y1 - 110, y1, p[0], null, 'Año')}</div></div>`;
-  };
-  const nacGet = id => { const g = k => parseInt((document.getElementById(id + '_' + k) || {}).value, 10); const y = g('y'), m = g('m'), d = g('d'); if (!y || !m || !d) return null; if (new Date(y, m, 0).getDate() < d) return null; return y + '-' + pad(m) + '-' + pad(d); };
+  /* fecha de nacimiento: se escribe a mano como dd/mm/aaaa (las barras se ponen solas) */
+  const nacField = (id, v) => `<input id="${id}" class="fld" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="dd/mm/aaaa" value="${window.CLM ? CLM.fechaTxt(v) : ''}">`;
+  const nacRead = id => { const t = (document.getElementById(id) || {}).value || ''; const f = t.trim() ? CLM.parseFecha(t) : null; return { txt: t.trim(), iso: f }; };
+  function nacAuto() { // se guarda apenas se escribe una fecha válida (no hace falta apretar Guardar)
+    const r = nacRead('nac'); if (!r.txt) return;
+    if (!r.iso) return toast('Escribe la fecha así: 14/01/1977');
+    const e = E.ageFromBirth(r.iso); if (e == null || e < 8 || e > 120) return toast('Con esa fecha la edad queda fuera de 8 a 120 años.');
+    D.profile.nac = r.iso; D.profile.edad = e; if (cmOk()) CLM.setPersona('ayunova', { nac: r.iso }); save();
+    const ro = document.getElementById('edadro'); if (ro) ro.textContent = e + ' años 🔒'; const st = document.getElementById('nacst'); if (st && cmOk()) st.textContent = CLM.estadoNac('ayunova');
+    toast(e < E.ADULT ? 'Fecha guardada. Menores de 18: ayunos de máximo ' + E.MINOR_MAX + ' h.' : 'Fecha de nacimiento guardada y compartida.');
+  }
   const dtGet = (id, dateOnly) => {
     const g = k => { const e = document.getElementById(id + '_' + k); return e ? parseInt(e.value, 10) : 0; };
     const y = g('y'), m = g('m'), dm = new Date(y, m, 0).getDate(), d = Math.min(g('d'), dm);
@@ -485,8 +489,8 @@
     const edadTxt = nac ? (E.ageFromBirth(nac) + ' años') : (D.profile.edad ? D.profile.edad + ' años (anotada antes: ingresa tu fecha de nacimiento para reemplazarla)' : 'Ingresa tu fecha de nacimiento');
     const sexos = [['H', 'Hombre'], ['M', 'Mujer'], ['N', 'No definido'], ['P', 'Prefiero no contestar']];
     return `<div class="card"><h2>Mis datos</h2><div class="row nw"><div><label for="alt">Altura (cm)</label><input id="alt" inputmode="numeric" class="fld" value="${esc(D.profile.alturaCm || '')}"></div></div>
-      <label>Fecha de nacimiento (se ingresa una vez)</label>${nacField('nac', nac)}
-      <label>Edad (solo lectura)</label><div class="fld" style="background:#efe9da;color:#555">${esc(edadTxt)} 🔒</div>
+      <label for="nac">Fecha de nacimiento (escríbela: dd/mm/aaaa)</label>${nacField('nac', nac)}<p class="muted" id="nacst">${cmOk() ? esc(CLM.estadoNac('ayunova')) : ''}</p>
+      <label>Edad (solo lectura)</label><div class="fld" id="edadro" style="background:#efe9da;color:#555">${esc(edadTxt)} 🔒</div>
       <label>Sexo</label><div id="sexoSel" data-v="${sx || ''}">${sexos.map(s => `<button type="button" data-act="sexo" data-v="${s[0]}" class="${sx === s[0] ? 'sel' : ''}" style="padding:6px 12px;min-height:38px;margin:3px 4px 0 0">${s[1]}</button>`).join('')}</div>
       <p class="muted">🔗 Fecha de nacimiento y sexo se comparten con Mi rutina y Gramo a Gramo. Gana la edición más reciente.${sx === 'N' || sx === 'P' ? ' Para calorías se usa el punto medio entre Hombre y Mujer.' : ''}</p>
       <button class="fld primary" style="margin-top:10px" data-act="saveProfile">Guardar</button></div>
@@ -605,8 +609,9 @@
     else if (a === 'redeem') { const r = E.redeem(D, lib, selCat, now()); if (r.error) return toast(r.error); save(); render(); toast('🎁 ¡Premio canjeado! Míralo en «Mis premios».'); }
     else if (a === 'sexo') { const bx = $('#sexoSel'); bx.dataset.v = b.dataset.v; bx.querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === b)); }
     else if (a === 'saveProfile') {
-      const h = num($('#alt').value), nac = nacGet('nac'), sx = ($('#sexoSel') || {}).dataset ? $('#sexoSel').dataset.v : '';
+      const h = num($('#alt').value), nr = nacRead('nac'), nac = nr.iso, sx = ($('#sexoSel') || {}).dataset ? $('#sexoSel').dataset.v : '';
       if (h != null && (h < 100 || h > 230)) return toast('La altura va entre 100 y 230 cm.');
+      if (nr.txt && !nac) return toast('Escribe la fecha de nacimiento así: 14/01/1977');
       const e = nac ? E.ageFromBirth(nac) : null;
       if (nac && (e < 8 || e > 120)) return toast('La fecha de nacimiento da una edad fuera de 8 a 120 años.');
       const h0 = D.profile.alturaCm; D.profile.alturaCm = h;
@@ -639,11 +644,13 @@
     const t = ev.target;
     if (t.dataset && t.dataset.f && editPlan) { t.value = t.value.replace(/\D/g, '').slice(0, 2); editPlan[+t.dataset.i][t.dataset.f] = t.value === '' ? 0 : +t.value; refreshPlanLive(); }
     else if (t.id === 'encPw') encPw = t.value;
+    else if (t.id === 'nac') CLM.mascaraEv(t);
     else if (t.id === 'vol') { $('#volTxt').textContent = t.value + '%'; D.settings.volume = +t.value; save(); }
   });
   document.addEventListener('change', async ev => {
     const t = ev.target;
     if (t.id && t.id.startsWith('fsIn_')) { const w = $('#fsWarn'); if (w) w.hidden = !(fromInput(dtGet('fsIn')) > now()); return; }
+    if (t.id === 'nac') { nacAuto(); return; }
     if (t.id === 'aBan') { D.settings.alertBanner = t.checked; save(); }
     else if (t.id === 'aSnd') { D.settings.alertSound = t.checked; save(); }
     else if (t.id === 'tone') { D.settings.tone = t.value; save(); playSound({ tone: t.value, useCustom: false }); }

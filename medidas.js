@@ -194,6 +194,25 @@
       var n = { obj: p.obj, target: p.target, grams: p.grams, start: p.start, startW: p.startW, gnow: p.gnow || 0, cambios: cambiosOk(p.cambios), t: 0 };
       if (!planOk(n)) return false; st.plan = n; return save(clean(st));
     },
+    /* Fecha escrita a mano: dd/mm/aaaa (acepta 1/2/1977, 14-01-1977, 14.01.1977). Devuelve AAAA-MM-DD o null. */
+    parseFecha: function (t) {
+      var m = /^\s*(\d{1,2})\s*[\/\-.]\s*(\d{1,2})\s*[\/\-.]\s*(\d{4})\s*$/.exec(t || ''); if (!m) return null;
+      var f = m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2); return nacOk(f) ? f : null;
+    },
+    fechaTxt: function (iso) { return /^\d{4}-\d{2}-\d{2}$/.test(iso || '') ? iso.slice(8) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4) : ''; },
+    /* Máscara al escribir: pone las barras solas (14011977 -> 14/01/1977). Se usa con oninput="CLM.mascaraEv(this)". */
+    mascaraEv: function (el) {
+      var d = String(el.value).replace(/\D/g, '').slice(0, 8), o = d;
+      if (d.length > 4) o = d.slice(0, 2) + '/' + d.slice(2, 4) + '/' + d.slice(4); else if (d.length > 2) o = d.slice(0, 2) + '/' + d.slice(2);
+      if (el.value !== o) el.value = o;
+    },
+    /* Texto de estado bajo la fecha: confirma que quedó en la memoria compartida y qué apps ya la vieron. */
+    estadoNac: function (app) {
+      var p = CLM.persona(), N = { mirutina: 'Mi rutina', ayunova: 'AyuNova', calorias: 'Gramo a Gramo' };
+      if (!p.nac) return 'Aún no hay fecha guardada en la memoria compartida.';
+      var v = CLM.vistoEn(app).map(function (x) { return N[x.app] || x.app; });
+      return '✓ Guardada y compartida' + (v.length ? ' · ya vista en ' + v.join(' y ') : ' · aún no veo a las otras apps abiertas en este teléfono: la leerán al abrirse');
+    },
     edadDe: edadDe, hoy: hoyIso, SEXOS: SEXOS,
     estatura: function () { var st = load(); return st && st.est ? st.est.v : null; },
 
