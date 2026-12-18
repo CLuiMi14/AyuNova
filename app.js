@@ -137,7 +137,7 @@
   /* ---------- alertas ---------- */
   let banners = [];
   function fireAlert(ev) {
-    const msg = ev.type === 'start' ? ['Hora de iniciar tu ayuno', 'Empieza tu ayuno de ' + D.cur.hours + ' h. ¡Tú puedes!'] : ['Terminó tu ayuno', 'Ya puedes comer. Entra a Ayuno y toca «Terminar ayuno» para confirmar.'];
+    const msg = ev.type === 'remind' ? ['¿Iniciamos tu ayuno?', 'Pasó la hora de tu plan. Entra a Ayuno y toca «Iniciar ayuno» con la hora real.'] : ev.type === 'start' ? ['Hora de iniciar tu ayuno', 'Empieza tu ayuno de ' + D.cur.hours + ' h. ¡Tú puedes!'] : ['Terminó tu ayuno', 'Ya puedes comer. Entra a Ayuno y toca «Terminar ayuno» para confirmar.'];
     if (D.settings.alertBanner) { banners.push({ id: ev.key, t: msg[0], b: msg[1] }); renderBanners(); }
     if (D.settings.alertSound) playSound();
     if (D.settings.notif && 'Notification' in window && Notification.permission === 'granted') showNote(msg[0], msg[1], ev.key);
@@ -152,7 +152,7 @@
     if (!D.settings.notif || !('Notification' in window) || Notification.permission !== 'granted' || !('TimestampTrigger' in window) || !D.cur) return;
     const c = D.cur, t = c.phase === 'fasting' ? E.plannedEnd(c) : c.nextStartTs;
     if (t <= now()) return;
-    const title = c.phase === 'fasting' ? 'Terminó tu ayuno' : 'Hora de iniciar tu ayuno';
+    const title = c.phase === 'fasting' ? 'Terminó tu ayuno' : c.manual ? '¿Iniciamos tu ayuno?' : 'Hora de iniciar tu ayuno';
     navigator.serviceWorker.ready.then(r => r.showNotification(title, { tag: 'ayunova-prog', icon: 'icon-192.png', showTrigger: new window.TimestampTrigger(t) })).catch(() => {});
   }
   function renderBanners() {
@@ -252,6 +252,7 @@
     return '🍽️ Ventana de comida';
   }
   function ringMsg(st) {
+    if (st.phase === 'eating' && st.manual) return 'Terminaste tu ayuno. Cuando dejes de comer, toca «Iniciar ayuno» e indica desde qué hora ayunas.';
     if (st.phase === 'eating') return 'Ventana de comida: elige comida real, come con calma y toma agua.';
     if (st.overdue) return 'Ya cumpliste tu ayuno. ¡Gran trabajo! Toca «Terminar ayuno» e indica a qué hora comiste.';
     return E.STAGES[st.stage].msg;
@@ -266,7 +267,7 @@
     let estado;
     if (st.phase === 'none') estado = `<p>Aún no has empezado un ayuno.</p><button class="primary fld" data-act="startFirst">Comenzar mi primer ayuno</button>`;
     else if (st.phase === 'fasting') estado = `<div class="status ${st.overdue ? 'red' : ''}">${stateText(st)}</div><p class="muted" style="text-align:center">${st.overdue ? 'Terminaba ' : 'Termina '}${fmtDT(st.endTs)}</p><button class="primary fld" data-act="goto" data-tab="ayuno">Ver mi reloj</button>`;
-    else estado = `<div class="status">${stateText(st)}</div><p class="muted" style="text-align:center">Tu próximo ayuno empieza ${fmtDT(st.nextStartTs)} (${st.nextHours} h)</p><button class="primary fld" data-act="goto" data-tab="ayuno">Ver mi reloj</button>`;
+    else estado = `<div class="status">${stateText(st)}</div><p class="muted" style="text-align:center">${st.manual ? 'Según tu plan, tu ayuno sería ' : 'Tu próximo ayuno empieza '}${fmtDT(st.nextStartTs)} (${st.nextHours} h)</p>${st.manual ? '<button class="primary fld" data-act="startFirst">Iniciar ayuno</button>' : ''}<button class="${st.manual ? '' : 'primary '}fld" data-act="goto" data-tab="ayuno">Ver mi reloj</button>`;
     return `<div class="card"><div class="muted">Frase del día</div><div class="big">${fr ? '“' + esc(fr.texto) + '”' : '…'}</div></div>
     ${da ? `<div class="card"><div class="muted">Para saber</div><h3 style="margin-top:2px">${esc(da.titulo)}</h3><div>${esc(da.texto)}</div></div>` : ''}
     <div class="card"><h2>Estado</h2>${estado}</div>
@@ -403,7 +404,7 @@
         if (st.phase === 'none') return `<div class="card"><h2>Ayuno</h2><p>Aún no has empezado un ayuno.</p><button class="primary fld" data-act="startFirst">Comenzar mi primer ayuno</button></div>`;
     return `<div class="card"><div class="ringbox" id="ringBox"></div><div class="status" id="stTxt"></div><div class="ringmsg" id="ringMsg"></div>
       <div class="muted" style="text-align:center" id="nextTxt"></div>
-      <div class="row" style="margin-top:10px">${st.phase === 'fasting' ? '<button class="primary" data-act="finish">Terminar ayuno</button><button data-act="adjStart">Ajustar inicio</button><button data-act="discardCur">Descartar</button>' : ''}<button data-act="stages">ⓘ Etapas</button></div></div>
+      <div class="row" style="margin-top:10px">${st.phase === 'fasting' ? '<button class="primary" data-act="finish">Terminar ayuno</button><button data-act="adjStart">Ajustar inicio</button><button data-act="discardCur">Descartar</button>' : st.manual ? '<button class="primary" data-act="startFirst">Iniciar ayuno</button>' : ''}<button data-act="stages">ⓘ Etapas</button></div></div>
       <div class="card"><h3 style="margin-top:0">Historial de ayunos</h3>${histList()}<button class="fld" style="margin-top:8px" data-act="addFast">＋ Agregar ayuno olvidado</button></div>`;
   }
   let histAll = false;
@@ -425,7 +426,7 @@
     const st = E.status(D, now()), rb = $('#ringBox'); if (!rb) return;
     rb.innerHTML = ringSVG(st); $('#stTxt').textContent = stateText(st); $('#stTxt').className = 'status' + (st.overdue ? ' red' : '');
     $('#ringMsg').textContent = ringMsg(st);
-    $('#nextTxt').textContent = st.phase === 'eating' ? 'Próximo ayuno: ' + fmtDT(st.nextStartTs) + ' (' + st.nextHours + ' h)' : (st.overdue ? 'Terminaba ' : 'Termina ') + fmtDT(st.endTs) + ' · ayuno de ' + st.hours + ' h' + progBadge();
+    $('#nextTxt').textContent = st.phase === 'eating' ? (st.manual ? 'Según tu plan: ' : 'Próximo ayuno: ') + fmtDT(st.nextStartTs) + ' (' + st.nextHours + ' h)' : (st.overdue ? 'Terminaba ' : 'Termina ') + fmtDT(st.endTs) + ' · ayuno de ' + st.hours + ' h' + progBadge();
   }
   function progBadge() {
     const c = D.cur; if (!c || c.phase !== 'fasting' || !E.progOn(D)) return '';

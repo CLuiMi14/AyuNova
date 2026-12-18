@@ -97,6 +97,10 @@
   function tick(d, now) {
     const ev = [];
     const c = d.cur; if (!c) return ev;
+    if (c.phase === 'eating' && c.manual) { // tras terminar un ayuno el inicio es manual: solo se avisa a la hora del plan
+      if (now >= c.nextStartTs) pushEv(d, ev, 'remind', c.nextStartTs, now);
+      return ev;
+    }
     if (c.phase === 'eating' && now >= c.nextStartTs) {
       d.cur = { phase: 'fasting', startTs: c.nextStartTs, hours: c.nextHours, slotDate: c.nextSlotDate };
       pushEv(d, ev, 'start', d.cur.startTs, now);
@@ -121,8 +125,7 @@
     d.history.push({ id: 'f' + c.startTs, startTs: c.startTs, endTs, plannedH: c.hours, actualH, completed: endTs - c.startTs >= c.hours * H });
     const n = nextSlot(d.plan, c.slotDate, d);
     if (!n) d.cur = null;
-    else if (endTs >= n.startTs) d.cur = { phase: 'fasting', startTs: endTs, hours: n.hours, slotDate: n.dateTs }; // se extendió: el siguiente empieza al terminar
-    else d.cur = { phase: 'eating', startTs: endTs, nextStartTs: n.startTs, nextHours: n.hours, nextSlotDate: n.dateTs };
+    else d.cur = { phase: 'eating', manual: true, startTs: endTs, nextStartTs: n.startTs, nextHours: n.hours, nextSlotDate: n.dateTs }; // fase de comida: el ayuno nuevo lo inicia el usuario
     const credited = creditWeek(d, c.startTs);
     return { ok: true, completed: d.history[d.history.length - 1].completed, credited };
   }
@@ -236,7 +239,7 @@
       return { phase: 'fasting', overdue: over > 0, progress: Math.min(1, el / total), leftMs: Math.max(0, total - el), doneMs: el, overMs: over, endTs: plannedEnd(c), stage: stageIndex(el / H), hours: c.hours };
     }
     const total = c.nextStartTs - c.startTs, el = Math.max(0, now - c.startTs);
-    return { phase: 'eating', overdue: false, progress: total > 0 ? Math.max(0, (total - el) / total) : 0, leftMs: Math.max(0, c.nextStartTs - now), doneMs: el, nextStartTs: c.nextStartTs, nextHours: c.nextHours };
+    return { phase: 'eating', overdue: false, progress: total > 0 ? Math.max(0, (total - el) / total) : 0, leftMs: Math.max(0, c.nextStartTs - now), doneMs: el, nextStartTs: c.nextStartTs, nextHours: c.nextHours, manual: c.manual === true };
   }
 
   /* ---------- peso ---------- */
@@ -261,7 +264,7 @@
   function cleanCur(c) {
     if (!c || typeof c !== 'object') return null;
     if (c.phase === 'fasting' && isNum(c.startTs) && isNum(c.hours) && c.hours > 0 && c.hours <= 48) return { phase: 'fasting', startTs: c.startTs, hours: c.hours, slotDate: isNum(c.slotDate) ? c.slotDate : startOfDay(c.startTs) };
-    if (c.phase === 'eating' && isNum(c.startTs) && isNum(c.nextStartTs) && isNum(c.nextHours)) return { phase: 'eating', startTs: c.startTs, nextStartTs: c.nextStartTs, nextHours: c.nextHours, nextSlotDate: isNum(c.nextSlotDate) ? c.nextSlotDate : startOfDay(c.nextStartTs) };
+    if (c.phase === 'eating' && isNum(c.startTs) && isNum(c.nextStartTs) && isNum(c.nextHours)) return { phase: 'eating', manual: c.manual === true, startTs: c.startTs, nextStartTs: c.nextStartTs, nextHours: c.nextHours, nextSlotDate: isNum(c.nextSlotDate) ? c.nextSlotDate : startOfDay(c.nextStartTs) };
     return null;
   }
   function migrate(raw, now, info) {
