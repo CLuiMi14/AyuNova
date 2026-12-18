@@ -112,7 +112,7 @@ t('progresivo: el siguiente ayuno usa las horas de su semana', () => {
   E.setProg(d, true, at(2026, 12, 7, 9)); d.plan.prog.days = [1];
   E.startFirst(d, at(2026, 12, 7, 20), at(2026, 12, 7, 20)); assert.strictEqual(d.cur.hours, 16);
   E.finishFast(d, at(2026, 12, 8, 12), at(2026, 12, 8, 12)); // lunes cumplido (lunes no es progresivo)
-  E.tick(d, at(2026, 12, 8, 20, 1)); assert.strictEqual(d.cur.hours, 16); E.finishFast(d, at(2026, 12, 9, 13), at(2026, 12, 9, 13)); // martes cumplido
+  E.startFirst(d, at(2026, 12, 8, 20), at(2026, 12, 8, 20, 1)); assert.strictEqual(d.cur.hours, 16); E.finishFast(d, at(2026, 12, 9, 13), at(2026, 12, 9, 13)); // martes cumplido
   const w2 = at(2026, 12, 14, 20); E.tick(d, w2 + 1); assert.strictEqual(E.goalFor(d, E.weekStart(w2)), 113);
 });
 t('estadísticas: horas por semana/mes y meta guardada', () => {
