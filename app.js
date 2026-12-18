@@ -25,11 +25,14 @@
   };
   /* fecha de nacimiento: selectores vacíos hasta que se elige (no inventa una fecha) */
   const nacField = (id, v) => {
-    const p = /^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v.split('-').map(Number) : [0, 0, 0], y1 = new Date().getFullYear();
-    const sel = (k, a, b, cur, f, lab) => { let o = `<option value="">${lab}</option>`; for (let i = a; i <= b; i++) o += `<option value="${i}"${i === cur ? ' selected' : ''}>${f ? f(i) : i}</option>`; return `<select id="${id}_${k}" aria-label="${lab}">${o}</select>`; };
-    let years = ''; return `<div class="dtf" id="${id}"><div class="row nw">${sel('d', 1, 31, p[2], null, 'Día')}${sel('m', 1, 12, p[1], i => MESES[i - 1].slice(0, 3), 'Mes')}${sel('y', y1 - 110, y1, p[0], null, 'Año')}</div></div>`;
+    const ok = /^\d{4}-\d{2}-\d{2}$/.test(v || ''), txt = ok ? v.slice(8) + '/' + v.slice(5, 7) + '/' + v.slice(0, 4) : '';
+    return `<div class="dtf" id="${id}"><input id="${id}_t" class="fld" type="text" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="DD/MM/AAAA" value="${txt}" aria-label="Fecha de nacimiento (día/mes/año)" style="font-size:18px;text-align:center"></div>`;
   };
-  const nacGet = id => { const g = k => parseInt((document.getElementById(id + '_' + k) || {}).value, 10); const y = g('y'), m = g('m'), d = g('d'); if (!y || !m || !d) return null; if (new Date(y, m, 0).getDate() < d) return null; return y + '-' + pad(m) + '-' + pad(d); };
+  const nacGet = id => {
+    const e = document.getElementById(id + '_t'), m = e && /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(e.value.trim()); if (!m) return null;
+    const d = +m[1], mo = +m[2], y = +m[3]; if (y < 1900 || mo < 1 || mo > 12 || d < 1 || new Date(y, mo, 0).getDate() < d) return null;
+    return y + '-' + pad(mo) + '-' + pad(d);
+  };
   const dtGet = (id, dateOnly) => {
     const g = k => { const e = document.getElementById(id + '_' + k); return e ? parseInt(e.value, 10) : 0; };
     const y = g('y'), m = g('m'), dm = new Date(y, m, 0).getDate(), d = Math.min(g('d'), dm);
@@ -633,6 +636,7 @@
     else if (a === 'saveProfile') {
       const h = num($('#alt').value), nac = nacGet('nac'), sx = ($('#sexoSel') || {}).dataset ? $('#sexoSel').dataset.v : '';
       if (h != null && (h < 100 || h > 230)) return toast('La altura va entre 100 y 230 cm.');
+      if (!nac && ($('#nac_t') || {}).value) return toast('Escribe la fecha como DD/MM/AAAA, por ejemplo 14/01/1977.');
       const e = nac ? E.ageFromBirth(nac) : null;
       if (nac && (e < 8 || e > 120)) return toast('La fecha de nacimiento da una edad fuera de 8 a 120 años.');
       const h0 = D.profile.alturaCm; D.profile.alturaCm = h;
@@ -665,6 +669,7 @@
     const t = ev.target;
     if (t.dataset && t.dataset.pt != null && editPlan) { const m = /^(\d{2}):(\d{2})/.exec(t.value); if (m) { editPlan[+t.dataset.pt].h = +m[1]; editPlan[+t.dataset.pt].m = +m[2]; refreshPlanLive(); } }
     else if (t.dataset && t.dataset.f && editPlan) { t.value = t.value.replace(/\D/g, '').slice(0, 2); editPlan[+t.dataset.i][t.dataset.f] = t.value === '' ? 0 : +t.value; refreshPlanLive(); }
+    else if (t.id === 'nac_t') { const dg = t.value.replace(/\D/g, '').slice(0, 8); t.value = dg.length > 4 ? dg.slice(0, 2) + '/' + dg.slice(2, 4) + '/' + dg.slice(4) : dg.length > 2 ? dg.slice(0, 2) + '/' + dg.slice(2) : dg; }
     else if (t.id === 'encPw') encPw = t.value;
     else if (t.id === 'vol') { $('#volTxt').textContent = t.value + '%'; D.settings.volume = +t.value; save(); }
   });
