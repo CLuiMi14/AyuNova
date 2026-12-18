@@ -268,14 +268,14 @@
     else if (st.phase === 'fasting') estado = `<div class="status ${st.overdue ? 'red' : ''}">${stateText(st)}</div><p class="muted" style="text-align:center">${st.overdue ? 'Terminaba ' : 'Termina '}${fmtDT(st.endTs)}</p><button class="primary fld" data-act="goto" data-tab="ayuno">Ver mi reloj</button>`;
     else estado = `<div class="status">${stateText(st)}</div><p class="muted" style="text-align:center">Tu próximo ayuno empieza ${fmtDT(st.nextStartTs)} (${st.nextHours} h)</p><button class="primary fld" data-act="goto" data-tab="ayuno">Ver mi reloj</button>`;
     return `<div class="card"><div class="muted">Frase del día</div><div class="big">${fr ? '“' + esc(fr.texto) + '”' : '…'}</div></div>
+    ${da ? `<div class="card"><div class="muted">Para saber</div><h3 style="margin-top:2px">${esc(da.titulo)}</h3><div>${esc(da.texto)}</div></div>` : ''}
     <div class="card"><h2>Estado</h2>${estado}</div>
     <div class="card"><h2>Elegir ayuno (todos los días)</h2><div class="presets">${[12, 14, 16, 18, 20, 24, 36, 48].map(h => {
       const lock = (h === 36 && !u.u36) || (h === 48 && !u.u48) || h > u.maxHours; return `<button data-act="preset" data-h="${h}" class="${sel === h ? 'sel' : ''}" ${lock ? 'aria-disabled="true" style="opacity:.5"' : ''}>${lock ? '🔒' : ''}${h} h</button>`;
     }).join('')}</div><p class="muted">${u.minor ? 'Menores de 18 años: máximo ' + E.MINOR_MAX + ' h por ayuno. ' : '36 h se abre al completar un ayuno de 24 h al 100%; 48 h al completar uno de 36 h al 100% (requiere edad 18+ en Datos). '}Puedes ajustar cada día en <b>Plan</b>.</p></div>
     <div class="card"><h2>Meta de la semana</h2><div class="row" style="justify-content:space-between"><b>${Math.floor(wp.done)} h de ${wp.goal} h</b><span class="muted">${pct}%</span></div><div class="bar"><i style="width:${pct}%"></i></div>
     ${E.progOn(D) ? `<p class="muted">⬆ Ayuno progresivo esta semana: ${D.plan.prog.days.map(i => DAYS[i] + ' ' + E.hoursFor(D, i, now()) + ' h (+' + E.progExtra(D, i, now()) + ')').join(' · ')}</p>` : ''}
-    <p class="muted">Cumple el 100% de tus horas de la semana y ganas 1 premio 🎁 (tienes ${E.prizesAvailable(D)}).</p></div>
-    ${da ? `<div class="card"><div class="muted">Para saber</div><h3 style="margin-top:2px">${esc(da.titulo)}</h3><div>${esc(da.texto)}</div></div>` : ''}`;
+    <p class="muted">Cumple el 100% de tus horas de la semana y ganas 1 premio 🎁 (tienes ${E.prizesAvailable(D)}).</p></div>`;
   }
 
   /* ---------- PLAN ---------- */
