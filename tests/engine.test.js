@@ -15,7 +15,8 @@ t('ayuno 12 h lunes 20:00 -> ventana de comida -> martes 20:00 ayuno de 24 h', (
   const r = E.finishFast(d, mon + 12 * H, mon + 13 * H); assert.ok(r.completed);
   assert.strictEqual(d.cur.phase, 'eating'); assert.strictEqual(d.cur.nextStartTs, at(2026, 12, 8, 20));
   assert.strictEqual(E.tick(d, at(2026, 12, 8, 19, 59)).length, 0);
-  assert.strictEqual(E.tick(d, at(2026, 12, 8, 20, 0)).map(e => e.type).join(), 'start');
+  assert.strictEqual(E.tick(d, at(2026, 12, 8, 20, 0)).map(e => e.type).join(), 'remind'); // ya no parte solo
+  assert.strictEqual(d.cur.phase, 'eating'); E.startFirst(d, at(2026, 12, 8, 20, 0), at(2026, 12, 8, 20, 0));
   assert.strictEqual(d.cur.phase, 'fasting'); assert.strictEqual(d.cur.hours, 24);
 });
 t('terminar tarde con hora editada: el próximo ayuno sigue a la hora fija del plan', () => {
@@ -29,10 +30,10 @@ t('terminar antes del plan = no completado; no se puede terminar antes del inici
   assert.ok(E.finishFast(d, mon - 1, mon + H).error); assert.ok(E.finishFast(d, mon + 5 * H, mon + H).error);
   assert.ok(!E.finishFast(d, mon + 11 * H, mon + 12 * H).completed);
 });
-t('ayuno de 24 h que termina justo al inicio del siguiente día: el siguiente empieza al terminar', () => {
+t('ayuno de 24 h que se pasa del siguiente inicio: queda en comida y espera que el usuario inicie', () => {
   const d = E.defaultData(0); const tue = at(2026, 12, 8, 20); E.startFirst(d, tue, tue); assert.strictEqual(d.cur.hours, 24);
   E.finishFast(d, tue + 25 * H, tue + 25 * H); // se pasó 1 h
-  assert.strictEqual(d.cur.phase, 'fasting'); assert.strictEqual(d.cur.startTs, tue + 25 * H); assert.strictEqual(d.cur.hours, 12);
+  assert.strictEqual(d.cur.phase, 'eating'); assert.strictEqual(d.cur.manual, true);
 });
 t('semana completa al 100% da 1 premio y se canjea sin repetir', () => {
   const d = E.defaultData(0); d.plan.days.forEach(x => x.hours = 12); // meta 84 h
@@ -138,5 +139,15 @@ t('historial: editar, agregar y borrar ayunos recalcula horas y cumplimiento', (
   assert.ok(E.addFast(d, s, s + 14 * H, 16, now).ok); assert.strictEqual(d.history.length, 2); assert.notStrictEqual(d.history[0].id, d.history[1].id);
   assert.ok(E.deleteFast(d, 'x').ok); assert.strictEqual(d.history.length, 1);
   d.cur = { phase: 'fasting', startTs: s, hours: 16, slotDate: s }; E.discardCurrent(d); assert.strictEqual(d.cur, null);
+});
+t('terminar ayuno deja fase de comida manual: no parte solo ni aunque pase la hora del plan', () => {
+  const d = E.defaultData(at(2026, 11, 2, 9)); const s = at(2026, 12, 17, 20);
+  d.cur = { phase: 'fasting', startTs: s, hours: 16, slotDate: E.startOfDay(s) };
+  const end = at(2026, 12, 18, 11, 30); assert.ok(E.finishFast(d, end, end).ok);
+  assert.strictEqual(d.cur.phase, 'eating'); assert.strictEqual(d.cur.manual, true);
+  const late = d.cur.nextStartTs + 3 * H; const ev = E.tick(d, late);
+  assert.strictEqual(d.cur.phase, 'eating'); assert.strictEqual(ev.length, 1); assert.strictEqual(ev[0].type, 'remind'); assert.strictEqual(E.tick(d, late + H).length, 0);
+  assert.strictEqual(E.migrate(JSON.parse(JSON.stringify(d)), late).cur.manual, true);
+  assert.ok(E.startFirst(d, late, late).ok); assert.strictEqual(d.cur.phase, 'fasting'); assert.strictEqual(d.cur.startTs, late);
 });
 console.log(n + ' pruebas OK');
