@@ -38,7 +38,7 @@ t('ayuno de 24 h que se pasa del siguiente inicio: queda en comida y espera que 
 t('semana completa al 100% da 1 premio y se canjea sin repetir', () => {
   const d = E.defaultData(0); d.plan.days.forEach(x => x.hours = 12); // meta 84 h
   let ts = at(2026, 12, 7, 20); E.startFirst(d, ts, ts); let credited = false;
-  for (let i = 0; i < 7; i++) { const start = d.cur.startTs; const r = E.finishFast(d, start + 12 * H, start + 12 * H); credited = r.credited || credited; E.tick(d, start + 24 * H); }
+  for (let i = 0; i < 7; i++) { const start = d.cur.startTs; const r = E.finishFast(d, start + 12 * H, start + 12 * H); credited = r.credited || credited; const nx = d.cur.nextStartTs; E.startFirst(d, nx, nx); }
   assert.ok(credited || d.prizes.credited.length === 1); assert.strictEqual(E.prizesAvailable(d), 1);
   const lib = { premios: [{ id: 'a', categoria: 'ia', titulo: 'A', texto: 'x' }, { id: 'b', categoria: 'ia', titulo: 'B', texto: 'y' }] };
   assert.ok(E.redeem(d, lib, 'ia', 1).ok); assert.ok(E.redeem(d, lib, 'ia', 2).error); // sin premios disponibles
