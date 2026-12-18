@@ -126,6 +126,32 @@
     const credited = creditWeek(d, c.startTs);
     return { ok: true, completed: d.history[d.history.length - 1].completed, credited };
   }
+  // Historial editable: corregir, agregar o borrar ayunos ya terminados.
+  function fastCheck(start, end, plannedH, now) {
+    if (typeof start !== 'number' || typeof end !== 'number') return 'Indica fechas válidas.';
+    if (end <= start) return 'El término debe ser posterior al inicio.';
+    if (end > now + MIN) return 'El término no puede estar en el futuro.';
+    if ((end - start) / H > 96) return 'Un ayuno no puede durar más de 96 h. Revisa las fechas.';
+    if (!(plannedH > 0 && plannedH <= 48)) return 'Las horas planificadas van de 1 a 48.';
+    return null;
+  }
+  function fastFill(h, start, end, plannedH) {
+    h.startTs = start; h.endTs = end; h.plannedH = plannedH; h.actualH = (end - start) / H; h.completed = end - start >= plannedH * H;
+  }
+  function editFast(d, id, start, end, plannedH, now) {
+    const h = d.history.find(x => x.id === id); if (!h) return { error: 'No encontré ese ayuno.' };
+    const er = fastCheck(start, end, plannedH, now); if (er) return { error: er };
+    fastFill(h, start, end, plannedH); d.history.sort((a, b) => a.startTs - b.startTs); return { ok: true };
+  }
+  function addFast(d, start, end, plannedH, now) {
+    const er = fastCheck(start, end, plannedH, now); if (er) return { error: er };
+    let id = 'f' + start; while (d.history.some(x => x.id === id)) id += 'b';
+    const h = { id }; fastFill(h, start, end, plannedH); d.history.push(h); d.history.sort((a, b) => a.startTs - b.startTs); return { ok: true };
+  }
+  function deleteFast(d, id) {
+    const n = d.history.length; d.history = d.history.filter(x => x.id !== id); return { ok: d.history.length < n };
+  }
+  function discardCurrent(d) { d.cur = null; return { ok: true }; }
   function setStart(d, newStart, now) {
     const c = d.cur;
     if (!c || c.phase !== 'fasting') return { error: 'No hay un ayuno en curso.' };
@@ -284,5 +310,5 @@
     if (nac > t || nac < '1900-01-01') return null;
     return +t.slice(0, 4) - +nac.slice(0, 4) - (t.slice(5) < nac.slice(5) ? 1 : 0);
   }
-  return { ageFromBirth, H, MIN, DAY, VERSION, MINOR_MAX, ADULT, defaultData, dayIdx, startOfDay, atDay, weekStart, weekKey, weeklyGoal, nextSlot, finCalc, unlocks, startFirst, beginAt, plannedEnd, tick, finishFast, setStart, editWeight, weekHoursDone, weekProgress, hoursFor, progExtra, progLevel, progOn, goalFor, setProg, defaultProg, snapGoal, weekStat, monthStat, monthsStat, prizesAvailable, redeem, daily, STAGES, stageIndex, status, addWeight, migrate };
+  return { ageFromBirth, H, MIN, DAY, VERSION, MINOR_MAX, ADULT, defaultData, dayIdx, startOfDay, atDay, weekStart, weekKey, weeklyGoal, nextSlot, finCalc, unlocks, startFirst, beginAt, plannedEnd, tick, finishFast, editFast, addFast, deleteFast, discardCurrent, setStart, editWeight, weekHoursDone, weekProgress, hoursFor, progExtra, progLevel, progOn, goalFor, setProg, defaultProg, snapGoal, weekStat, monthStat, monthsStat, prizesAvailable, redeem, daily, STAGES, stageIndex, status, addWeight, migrate };
 });

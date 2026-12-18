@@ -129,4 +129,14 @@ t('edad desde fecha de nacimiento (cumpleaños) y migrate la recalcula', () => {
   const d = E.migrate({ v: 1, profile: { alturaCm: 175, edad: 99, nac: '2015-06-01', sexo: 'P' } }); assert.strictEqual(d.profile.sexo, 'P'); assert.ok(d.profile.edad < 20);
   const v = E.migrate({ v: 1, profile: { edad: 30, nac: 'basura', sexo: 'Z' } }); assert.strictEqual(v.profile.edad, 30); assert.strictEqual(v.profile.nac, null); assert.strictEqual(v.profile.sexo, null);
 });
+t('historial: editar, agregar y borrar ayunos recalcula horas y cumplimiento', () => {
+  const d = E.defaultData(at(2026, 11, 2, 9)); const now = at(2026, 12, 17, 20);
+  const s = at(2026, 12, 16, 14); d.history.push({ id: 'x', startTs: s, endTs: s + 33 * H, plannedH: 16, actualH: 33, completed: true });
+  assert.ok(E.editFast(d, 'x', s, s + 5 * H, 16, now).ok); assert.strictEqual(d.history[0].actualH, 5); assert.strictEqual(d.history[0].completed, false);
+  assert.ok(E.editFast(d, 'x', s, s + 16 * H, 16, now).ok); assert.strictEqual(d.history[0].completed, true);
+  assert.ok(E.editFast(d, 'x', s, s - H, 16, now).error); assert.ok(E.editFast(d, 'x', s, now + 5 * H, 16, now).error); assert.ok(E.editFast(d, 'zz', s, s + H, 16, now).error);
+  assert.ok(E.addFast(d, s, s + 14 * H, 16, now).ok); assert.strictEqual(d.history.length, 2); assert.notStrictEqual(d.history[0].id, d.history[1].id);
+  assert.ok(E.deleteFast(d, 'x').ok); assert.strictEqual(d.history.length, 1);
+  d.cur = { phase: 'fasting', startTs: s, hours: 16, slotDate: s }; E.discardCurrent(d); assert.strictEqual(d.cur, null);
+});
 console.log(n + ' pruebas OK');

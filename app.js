@@ -21,7 +21,7 @@
     const opt = (a, b, sel, f) => { let o = ''; for (let i = a; i <= b; i++) o += `<option value="${i}"${i === sel ? ' selected' : ''}>${f ? f(i) : pad(i)}</option>`; return o; };
     const sel = (k, a, b, cur, f, lab) => `<select id="${id}_${k}" aria-label="${lab}">${opt(a, b, cur, f)}</select>`;
     return `<div class="dtf" id="${id}"><div class="row nw">${sel('d', 1, 31, d.getDate(), String, 'Día')}${sel('m', 1, 12, d.getMonth() + 1, i => MESES[i - 1].slice(0, 3), 'Mes')}${sel('y', y0 - 1, y0 + 2, d.getFullYear(), String, 'Año')}</div>`
-      + (dateOnly ? '' : `<div class="row nw" style="margin-top:6px"><span class="muted">Hora (00-23)</span>${sel('h', 0, 23, d.getHours(), null, 'Hora')}<b>:</b>${sel('i', 0, 59, d.getMinutes(), null, 'Minutos')}</div>`) + '</div>';
+      + (dateOnly ? '' : `<div class="row nw" style="margin-top:6px"><span class="muted">Hora</span><input type="time" id="${id}_t" value="${pad(d.getHours())}:${pad(d.getMinutes())}" aria-label="Hora" class="tm"></div>`) + '</div>';
   };
   /* fecha de nacimiento: se escribe a mano como dd/mm/aaaa (las barras se ponen solas) */
   const nacField = (id, v) => `<input id="${id}" class="fld" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="dd/mm/aaaa" value="${window.CLM ? CLM.fechaTxt(v) : ''}">`;
@@ -38,11 +38,13 @@
     const g = k => { const e = document.getElementById(id + '_' + k); return e ? parseInt(e.value, 10) : 0; };
     const y = g('y'), m = g('m'), dm = new Date(y, m, 0).getDate(), d = Math.min(g('d'), dm);
     const ds = y + '-' + pad(m) + '-' + pad(d);
-    return dateOnly ? ds : ds + 'T' + pad(g('h')) + ':' + pad(g('i'));
+    if (dateOnly) return ds;
+    const te = document.getElementById(id + '_t'), tv = te && /^\d{2}:\d{2}/.test(te.value) ? te.value.slice(0, 5) : '00:00';
+    return ds + 'T' + tv;
   };
   const dtSet = (id, v) => {
     const d = new Date(v), set = (k, n) => { const e = document.getElementById(id + '_' + k); if (e) e.value = String(n); };
-    set('d', d.getDate()); set('m', d.getMonth() + 1); set('y', d.getFullYear()); set('h', d.getHours()); set('i', d.getMinutes());
+    set('d', d.getDate()); set('m', d.getMonth() + 1); set('y', d.getFullYear()); set('t', pad(d.getHours()) + ':' + pad(d.getMinutes()));
   };
   const num = v => { const n = parseFloat(String(v).replace(',', '.')); return isNaN(n) ? null : n; };
   /* Edad y ayunos largos: mensaje de bloqueo y aviso de salud antes de 24 h o más */
@@ -297,9 +299,9 @@
       <p class="muted">Meta semanal: <b id="goalTxt">${E.weeklyGoal({ days: planView() })} h</b>${!e && E.progOn(D) ? ` (esta semana con progresivo: <b>${E.goalFor(D, E.weekStart(now()))} h</b>)` : ''}${e ? ` · máximo por día: ${u.maxHours} h (según lo que hayas desbloqueado)` : ''}</p>
       <div class="row">${e ? '<button class="primary" data-act="planSave">Guardar</button><button data-act="planCancel">Cancelar</button>' : '<button data-act="planEdit">✏ Editar</button>'}</div></div>
     ${e ? '' : progCard()}
-    <div class="card">${planTable('Inicio', [
-      { lab: 'Hr.', cell: (d, i, ed) => ed ? inp('h', i, d.h) : `<span class="cell">${pad(d.h)}</span>` },
-      { lab: 'Min.', cell: (d, i, ed) => ed ? inp('m', i, d.m) : `<span class="cell">${pad(d.m)}</span>` }], e)}
+    <div class="card">${e ? `<table class="plan"><caption>Inicio (toca la hora para abrir el reloj)</caption><tbody>${DAYS.map((dn, i) => { const d = editPlan[i]; return `<tr><td class="lab" style="width:48px">${dn}</td><td><input type="time" class="tm" data-pt="${i}" value="${pad(d.h)}:${pad(d.m)}" aria-label="Hora de inicio ${dn}" style="width:100%;min-height:44px;font-size:18px;text-align:center"></td></tr>`; }).join('')}</tbody></table>` : planTable('Inicio', [
+      { lab: 'Hr.', cell: (d, i, ed) => `<span class="cell">${pad(d.h)}</span>` },
+      { lab: 'Min.', cell: (d, i, ed) => `<span class="cell">${pad(d.m)}</span>` }], e)}
       ${planTable('Horas de ayuno', [{ lab: 'Hrs.', cell: (d, i, ed) => ed ? inp('hours', i, d.hours) : `<span class="cell">${pad(d.hours)}</span>` }], e)}
       ${planTable('Fin automático', [{ lab: 'Hr.', cell: fin('h') }, { lab: 'Min.', cell: fin('m') }, { lab: 'Día', cell: fin('dia') }], e)}
       <p class="muted">Día: 0 = termina el mismo día, +1 = al día siguiente. El fin se calcula solo (inicio + horas).</p></div>`;
@@ -398,12 +400,26 @@
   /* ---------- AYUNO ---------- */
   function vAyuno() {
     const st = E.status(D, now());
-    const hist = D.history.slice(-10).reverse();
-    if (st.phase === 'none') return `<div class="card"><h2>Ayuno</h2><p>Aún no has empezado un ayuno.</p><button class="primary fld" data-act="startFirst">Comenzar mi primer ayuno</button></div>`;
+        if (st.phase === 'none') return `<div class="card"><h2>Ayuno</h2><p>Aún no has empezado un ayuno.</p><button class="primary fld" data-act="startFirst">Comenzar mi primer ayuno</button></div>`;
     return `<div class="card"><div class="ringbox" id="ringBox"></div><div class="status" id="stTxt"></div><div class="ringmsg" id="ringMsg"></div>
       <div class="muted" style="text-align:center" id="nextTxt"></div>
-      <div class="row" style="margin-top:10px">${st.phase === 'fasting' ? '<button class="primary" data-act="finish">Terminar ayuno</button><button data-act="adjStart">Ajustar inicio</button>' : ''}<button data-act="stages">ⓘ Etapas</button></div></div>
-      <div class="card"><h3 style="margin-top:0">Últimos ayunos</h3>${hist.length ? hist.map(h => `<div class="hist"><span>${fmtDT(h.startTs)}</span><span>${(h.actualH).toFixed(1)} h de ${h.plannedH} h ${h.completed ? '✅' : '▫️'}</span></div>`).join('') : '<p class="muted">Aquí verás tus ayunos terminados.</p>'}</div>`;
+      <div class="row" style="margin-top:10px">${st.phase === 'fasting' ? '<button class="primary" data-act="finish">Terminar ayuno</button><button data-act="adjStart">Ajustar inicio</button><button data-act="discardCur">Descartar</button>' : ''}<button data-act="stages">ⓘ Etapas</button></div></div>
+      <div class="card"><h3 style="margin-top:0">Historial de ayunos</h3>${histList()}<button class="fld" style="margin-top:8px" data-act="addFast">＋ Agregar ayuno olvidado</button></div>`;
+  }
+  let histAll = false;
+  function histList() {
+    const all = D.history.slice().reverse(), hist = histAll ? all : all.slice(0, 10);
+    if (!all.length) return '<p class="muted">Aquí verás tus ayunos terminados.</p>';
+    return hist.map(h => `<div class="hist"><span>${fmtDT(h.startTs)}</span><span style="flex:1;text-align:right">${(h.actualH).toFixed(1)} h de ${h.plannedH} h ${h.completed ? '✅' : '▫️'}</span><button data-act="editFast" data-id="${esc(h.id)}" aria-label="Editar ayuno" class="mini">✏</button><button data-act="delFast" data-id="${esc(h.id)}" aria-label="Borrar ayuno" class="mini">✕</button></div>`).join('')
+      + (all.length > 10 ? `<button class="fld" style="margin-top:8px" data-act="histMore">${histAll ? 'Ver solo los últimos 10' : 'Ver todos (' + all.length + ')'}</button>` : '');
+  }
+  function fastModal(h) {
+    const e = !!h, s = e ? h.startTs : now() - 16 * 3600000, f = e ? h.endTs : now();
+    modal(`<h2>${e ? 'Editar ayuno' : 'Agregar ayuno'}</h2><label for="hsIn">Inicio (cuándo dejaste de comer)</label>${dtField('hsIn', toInput(s))}
+      <label for="heIn">Término (cuándo volviste a comer)</label>${dtField('heIn', toInput(f))}
+      <label for="hpIn">Horas planificadas</label><input id="hpIn" inputmode="decimal" class="fld" value="${e ? h.plannedH : 16}">
+      <p class="muted">Se recalculan las horas reales y si cumpliste el ayuno.</p>
+      <div class="row" style="margin-top:12px"><button class="primary" data-act="saveFast" data-id="${e ? esc(h.id) : ''}">Guardar</button><button data-act="closeModal">Cancelar</button></div>`);
   }
   function liveAyuno() {
     const st = E.status(D, now()), rb = $('#ringBox'); if (!rb) return;
@@ -576,6 +592,16 @@
       toast(r.completed ? (E.prizesAvailable(D) > before ? '🎁 ¡Completaste tu meta semanal! Ganaste un premio.' : '✅ ¡Ayuno completado al 100%!') : 'Ayuno terminado (no llegó al 100% de las horas).');
     }
     else if (a === 'adjStart') adjModal();
+    else if (a === 'discardCur') { if (confirm('¿Descartar el ayuno en curso? No se guarda en el historial (úsalo si lo iniciaste por error).')) { E.discardCurrent(D); save(); render(); toast('Ayuno descartado. Puedes comenzar uno nuevo.'); } }
+    else if (a === 'histMore') { histAll = !histAll; render(); }
+    else if (a === 'addFast') fastModal(null);
+    else if (a === 'editFast') { const h = D.history.find(x => x.id === b.dataset.id); if (h) fastModal(h); }
+    else if (a === 'saveFast') {
+      const s = fromInput(dtGet('hsIn')), f = fromInput(dtGet('heIn')), p = parseFloat(String($('#hpIn').value).replace(',', '.'));
+      const r = b.dataset.id ? E.editFast(D, b.dataset.id, s, f, p, now()) : E.addFast(D, s, f, p, now());
+      if (r.error) return toast(r.error); save(); closeModal(); render(); toast('Ayuno guardado.');
+    }
+    else if (a === 'delFast') { if (confirm('¿Borrar este ayuno del historial?')) { E.deleteFast(D, b.dataset.id); save(); render(); toast('Ayuno borrado.'); } }
     else if (a === 'adjOk') { const t = fromInput(dtGet('stIn')); if (t == null) return toast('Indica una hora válida.'); const r = E.setStart(D, t, now()); if (r.error) return toast(r.error); save(); closeModal(); render(); }
     else if (a === 'addW') {
       const p = num($('#wPeso').value), c = num($('#wCin').value), cd = num($('#wCad').value), d = dtGet('wDate', true);
@@ -642,7 +668,8 @@
   let pendingImport = null;
   document.addEventListener('input', ev => {
     const t = ev.target;
-    if (t.dataset && t.dataset.f && editPlan) { t.value = t.value.replace(/\D/g, '').slice(0, 2); editPlan[+t.dataset.i][t.dataset.f] = t.value === '' ? 0 : +t.value; refreshPlanLive(); }
+    if (t.dataset && t.dataset.pt != null && editPlan) { const m = /^(\d{2}):(\d{2})/.exec(t.value); if (m) { editPlan[+t.dataset.pt].h = +m[1]; editPlan[+t.dataset.pt].m = +m[2]; refreshPlanLive(); } }
+    else if (t.dataset && t.dataset.f && editPlan) { t.value = t.value.replace(/\D/g, '').slice(0, 2); editPlan[+t.dataset.i][t.dataset.f] = t.value === '' ? 0 : +t.value; refreshPlanLive(); }
     else if (t.id === 'encPw') encPw = t.value;
     else if (t.id === 'nac') CLM.mascaraEv(t);
     else if (t.id === 'vol') { $('#volTxt').textContent = t.value + '%'; D.settings.volume = +t.value; save(); }
