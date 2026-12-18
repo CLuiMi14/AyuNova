@@ -295,9 +295,9 @@
       <p class="muted">Meta semanal: <b id="goalTxt">${E.weeklyGoal({ days: planView() })} h</b>${!e && E.progOn(D) ? ` (esta semana con progresivo: <b>${E.goalFor(D, E.weekStart(now()))} h</b>)` : ''}${e ? ` · máximo por día: ${u.maxHours} h (según lo que hayas desbloqueado)` : ''}</p>
       <div class="row">${e ? '<button class="primary" data-act="planSave">Guardar</button><button data-act="planCancel">Cancelar</button>' : '<button data-act="planEdit">✏ Editar</button>'}</div></div>
     ${e ? '' : progCard()}
-    <div class="card">${planTable('Inicio', [
-      { lab: 'Hr.', cell: (d, i, ed) => ed ? inp('h', i, d.h) : `<span class="cell">${pad(d.h)}</span>` },
-      { lab: 'Min.', cell: (d, i, ed) => ed ? inp('m', i, d.m) : `<span class="cell">${pad(d.m)}</span>` }], e)}
+    <div class="card">${e ? `<table class="plan"><caption>Inicio (toca la hora para abrir el reloj)</caption><tbody>${DAYS.map((dn, i) => { const d = editPlan[i]; return `<tr><td class="lab" style="width:48px">${dn}</td><td><input type="time" class="tm" data-pt="${i}" value="${pad(d.h)}:${pad(d.m)}" aria-label="Hora de inicio ${dn}" style="width:100%;min-height:44px;font-size:18px;text-align:center"></td></tr>`; }).join('')}</tbody></table>` : planTable('Inicio', [
+      { lab: 'Hr.', cell: (d, i, ed) => `<span class="cell">${pad(d.h)}</span>` },
+      { lab: 'Min.', cell: (d, i, ed) => `<span class="cell">${pad(d.m)}</span>` }], e)}
       ${planTable('Horas de ayuno', [{ lab: 'Hrs.', cell: (d, i, ed) => ed ? inp('hours', i, d.hours) : `<span class="cell">${pad(d.hours)}</span>` }], e)}
       ${planTable('Fin automático', [{ lab: 'Hr.', cell: fin('h') }, { lab: 'Min.', cell: fin('m') }, { lab: 'Día', cell: fin('dia') }], e)}
       <p class="muted">Día: 0 = termina el mismo día, +1 = al día siguiente. El fin se calcula solo (inicio + horas).</p></div>`;
@@ -663,7 +663,8 @@
   let pendingImport = null;
   document.addEventListener('input', ev => {
     const t = ev.target;
-    if (t.dataset && t.dataset.f && editPlan) { t.value = t.value.replace(/\D/g, '').slice(0, 2); editPlan[+t.dataset.i][t.dataset.f] = t.value === '' ? 0 : +t.value; refreshPlanLive(); }
+    if (t.dataset && t.dataset.pt != null && editPlan) { const m = /^(\d{2}):(\d{2})/.exec(t.value); if (m) { editPlan[+t.dataset.pt].h = +m[1]; editPlan[+t.dataset.pt].m = +m[2]; refreshPlanLive(); } }
+    else if (t.dataset && t.dataset.f && editPlan) { t.value = t.value.replace(/\D/g, '').slice(0, 2); editPlan[+t.dataset.i][t.dataset.f] = t.value === '' ? 0 : +t.value; refreshPlanLive(); }
     else if (t.id === 'encPw') encPw = t.value;
     else if (t.id === 'vol') { $('#volTxt').textContent = t.value + '%'; D.settings.volume = +t.value; save(); }
   });
