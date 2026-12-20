@@ -160,4 +160,12 @@ t('terminar ayuno registrado con inicio errado (00:10 del domingo) igual propone
   assert.strictEqual(e2.cur.nextStartTs, at(2026, 12, 21, 20));
 });
 
+t('dato guardado con el cálculo viejo (lunes) se corrige solo al abrir la app', () => {
+  const d = E.defaultData(at(2026, 12, 19, 19)); const sat = at(2026, 12, 19, 20); E.startFirst(d, sat, sat);
+  const end = at(2026, 12, 20, 10, 15); E.finishFast(d, end, end);
+  d.cur.nextStartTs = at(2026, 12, 21, 20); // como quedó guardado antes del arreglo
+  E.tick(d, at(2026, 12, 20, 10, 30)); assert.strictEqual(d.cur.nextStartTs, at(2026, 12, 20, 20));
+  assert.strictEqual(E.status(d, at(2026, 12, 20, 10, 30)).leftMs, 9.5 * H + 0 * H);
+});
+
 console.log(n + ' pruebas OK');

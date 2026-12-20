@@ -107,6 +107,10 @@
   function tick(d, now) {
     const ev = [];
     const c = d.cur; if (!c) return ev;
+    if (c.phase === 'eating' && c.manual) { // el próximo inicio se recalcula siempre desde el término (corrige datos guardados con el cálculo viejo)
+      const n = nextSlotFrom(d, c.startTs);
+      if (n && (n.startTs !== c.nextStartTs || n.hours !== c.nextHours)) { c.nextStartTs = n.startTs; c.nextHours = n.hours; c.nextSlotDate = n.dateTs; }
+    }
     if (c.phase === 'eating' && c.manual) { // tras terminar un ayuno el inicio es manual: solo se avisa a la hora del plan
       if (now >= c.nextStartTs) pushEv(d, ev, 'remind', c.nextStartTs, now);
       return ev;

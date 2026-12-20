@@ -247,10 +247,11 @@
       <g fill="#3a2f22" text-anchor="middle"><text x="70" y="116" font-size="11">${L[0][0]}</text><text x="70" y="129" font-size="11">${L[0][1]}</text><text x="70" y="154" font-size="17" font-weight="700" fill="${red ? '#b3261e' : '#3a2f22'}">${L[1]}</text>
       <text x="230" y="116" font-size="11">${Rr[0][0]}</text><text x="230" y="129" font-size="11">${Rr[0][1]}</text><text x="230" y="154" font-size="17" font-weight="700">${Rr[1]}</text></g>${over}</svg>`;
   }
+  const eatLeft = st => { const m = Math.max(0, Math.round(st.leftMs / 60000)); return 'Puedes comer hasta las ' + new Date(st.nextStartTs).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false }) + ' (te quedan ' + Math.floor(m / 60) + ' h ' + m % 60 + ' min)'; };
   function stateText(st) {
     if (st.phase === 'none') return '';
     if (st.phase === 'fasting') return st.overdue ? '🚩 Confirma el fin de tu ayuno' : '🟢 Ayunando';
-    return '🍽️ Ventana de comida';
+    return '🍽️ Ventana de comida' + (st.manual && st.leftMs > 0 && st.leftMs < 24 * 3600000 ? ' · ' + eatLeft(st) : '');
   }
   function ringMsg(st) {
     if (st.phase === 'eating' && st.manual) return 'Terminaste tu ayuno. Cuando dejes de comer, toca «Iniciar ayuno» e indica desde qué hora ayunas.';
