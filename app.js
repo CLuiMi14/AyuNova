@@ -530,7 +530,7 @@
       ${hasCrypto ? `<label style="color:var(--text);font-size:15px"><input type="checkbox" id="encChk" ${encOn ? 'checked' : ''}> Proteger el respaldo con contraseña</label>
       ${encOn ? `<input type="password" id="encPw" class="fld" placeholder="Contraseña (mínimo 6 caracteres)" autocomplete="new-password" value="${esc(encPw)}"><p class="muted">Sin esta contraseña el respaldo no se puede abrir: anótala.</p>` : '<p class="muted">Sin contraseña, el archivo (con tu peso y medidas) se puede leer con cualquier editor de texto.</p>'}` : ''}
       <div class="row"><button class="primary" data-act="export">⬇ Exportar respaldo</button><button data-act="share">📤 Enviar…</button></div>
-      <label for="impF">Restaurar desde un archivo</label><input type="file" id="impF" accept="application/json,.json" class="fld">
+      <label for="impF">Restaurar desde un archivo</label><input type="file" id="impF" accept="application/json,.txt,text/plain,.json" class="fld">
       ${getJSON(KEY_UNDO) ? `<button class="fld" style="margin-top:8px" data-act="undoImport">↩ Deshacer la última restauración (${fmtDT(getJSON(KEY_UNDO).ts)})</button>` : ''}</div>
     <div class="card"><h2>Apariencia</h2><select id="theme" class="fld"><option value="auto" ${s.theme === 'auto' ? 'selected' : ''}>Automático</option><option value="light" ${s.theme === 'light' ? 'selected' : ''}>Claro</option><option value="dark" ${s.theme === 'dark' ? 'selected' : ''}>Oscuro</option></select></div>
     <div class="card"><h2>Acerca de</h2><p class="muted">AyuNova ${APP_VERSION} · formato de datos v${E.VERSION}. Protección contra borrado automático del navegador: <b>${persisted == null ? 'desconocido' : persisted ? 'sí' : 'no'}</b>. Tus datos no se envían a ningún servidor; solo se descarga la lista de premios. El ayuno no es adecuado para todas las personas: consulta a tu médico, sobre todo si tomas medicamentos o tienes una condición de salud.</p><p><a href="privacidad.html" target="_blank" rel="noopener">Política de privacidad</a></p><div id="clm-host"></div></div>`;
@@ -544,12 +544,9 @@
   }
   async function doExport(share) {
     let blob; try { blob = await backupBlob(); } catch (e) { return toast(e.message || 'No se pudo crear el respaldo.'); }
-    if (share) {
-      const f = new File([blob], backupName(), { type: 'application/json' });
-      if (!(navigator.canShare && navigator.canShare({ files: [f] }))) return toast('Tu navegador no permite compartir archivos: usa «Exportar respaldo».');
-      return navigator.share({ files: [f], title: 'Respaldo AyuNova' }).then(() => { D.lastBackup = now(); save(); render(); }).catch(() => {});
-    }
-    download(blob, backupName()); D.lastBackup = now(); save(); render(); toast('Respaldo descargado' + (encOn ? ' (protegido con contraseña)' : '') + '. Guárdalo o envíalo a tu correo o nube.');
+    const r = await CLGuardar.guardar(blob, backupName(), { titulo: 'Respaldo AyuNova' });
+    if (r === 'cancelado') return toast(CLGuardar.mensaje(r));
+    D.lastBackup = now(); save(); render(); toast(CLGuardar.mensaje(r) + (encOn ? ' (protegido con contraseña)' : ''));
   }
   let pendingEnc = null;
   function prepareImport(j) {
