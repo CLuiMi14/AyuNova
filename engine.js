@@ -87,6 +87,21 @@
     }
     return null;
   }
+  // Comida dinámica: tras terminar un ayuno, la comida dura 24 − horas del próximo ayuno (si es de 24 h o más, 12 h).
+  // Así el próximo inicio sale de la hora real en que terminaste, no de la hora fija del plan.
+  const eatWindowH = h => h >= 24 ? 12 : 24 - h;
+  function nextAfterEnd(d, endTs) {
+    let h = hoursFor(d, dayIdx(endTs), endTs);
+    if (h <= 0) h = hoursFor(d, dayIdx(endTs + 8 * H), endTs + 8 * H);
+    for (let k = 0; k < 3; k++) { // el día del inicio puede tener otras horas: se afina
+      if (h <= 0) break;
+      const cs = endTs + eatWindowH(h) * H, h2 = hoursFor(d, dayIdx(cs), cs);
+      if (h2 === h) return { startTs: cs, hours: h, dateTs: startOfDay(cs) };
+      if (h2 <= 0) break;
+      h = h2;
+    }
+    return nextSlotFrom(d, endTs); // día sin ayuno: el siguiente día con ayuno según el plan
+  }
   function beginAt(d, startTs) { // empieza un ayuno en startTs según el plan de ese día
     const hrs = hoursFor(d, dayIdx(startTs), startTs);
     if (hrs > 0) { d.cur = { phase: 'fasting', startTs, hours: hrs, slotDate: startOfDay(startTs) }; return; }
@@ -108,7 +123,7 @@
     const ev = [];
     const c = d.cur; if (!c) return ev;
     if (c.phase === 'eating' && c.manual) { // el próximo inicio se recalcula siempre desde el término (corrige datos guardados con el cálculo viejo)
-      const n = nextSlotFrom(d, c.startTs);
+      const n = nextAfterEnd(d, c.startTs);
       if (n && (n.startTs !== c.nextStartTs || n.hours !== c.nextHours)) { c.nextStartTs = n.startTs; c.nextHours = n.hours; c.nextSlotDate = n.dateTs; }
     }
     if (c.phase === 'eating' && c.manual) { // tras terminar un ayuno el inicio es manual: solo se avisa a la hora del plan
@@ -137,7 +152,7 @@
     if (endTs > now + MIN) return { error: 'La hora de término no puede estar en el futuro.' };
     const actualH = (endTs - c.startTs) / H;
     d.history.push({ id: 'f' + c.startTs, startTs: c.startTs, endTs, plannedH: c.hours, actualH, completed: endTs - c.startTs >= c.hours * H });
-    const n = nextSlotFrom(d, Math.max(endTs, now));
+    const n = nextAfterEnd(d, endTs);
     if (!n) d.cur = null;
     else d.cur = { phase: 'eating', manual: true, startTs: endTs, nextStartTs: n.startTs, nextHours: n.hours, nextSlotDate: n.dateTs }; // fase de comida: el ayuno nuevo lo inicia el usuario
     const credited = creditWeek(d, c.startTs);
@@ -327,5 +342,5 @@
     if (nac > t || nac < '1900-01-01') return null;
     return +t.slice(0, 4) - +nac.slice(0, 4) - (t.slice(5) < nac.slice(5) ? 1 : 0);
   }
-  return { ageFromBirth, H, MIN, DAY, VERSION, MINOR_MAX, ADULT, defaultData, dayIdx, startOfDay, atDay, weekStart, weekKey, weeklyGoal, nextSlot, nextSlotFrom, finCalc, unlocks, startFirst, beginAt, plannedEnd, tick, finishFast, editFast, addFast, deleteFast, discardCurrent, setStart, editWeight, weekHoursDone, weekProgress, hoursFor, progExtra, progLevel, progOn, goalFor, setProg, defaultProg, snapGoal, weekStat, monthStat, monthsStat, prizesAvailable, redeem, daily, STAGES, stageIndex, status, addWeight, migrate };
+  return { ageFromBirth, H, MIN, DAY, VERSION, MINOR_MAX, ADULT, defaultData, dayIdx, startOfDay, atDay, weekStart, weekKey, weeklyGoal, nextSlot, nextSlotFrom, nextAfterEnd, finCalc, unlocks, startFirst, beginAt, plannedEnd, tick, finishFast, editFast, addFast, deleteFast, discardCurrent, setStart, editWeight, weekHoursDone, weekProgress, hoursFor, progExtra, progLevel, progOn, goalFor, setProg, defaultProg, snapGoal, weekStat, monthStat, monthsStat, prizesAvailable, redeem, daily, STAGES, stageIndex, status, addWeight, migrate };
 });

@@ -19,11 +19,11 @@ t('ayuno 12 h lunes 20:00 -> ventana de comida -> martes 20:00 ayuno de 24 h', (
   assert.strictEqual(d.cur.phase, 'eating'); E.startFirst(d, at(2026, 12, 8, 20, 0), at(2026, 12, 8, 20, 0));
   assert.strictEqual(d.cur.phase, 'fasting'); assert.strictEqual(d.cur.hours, 24);
 });
-t('terminar tarde con hora editada: el próximo ayuno sigue a la hora fija del plan', () => {
+t('terminar tarde con hora editada: el próximo ayuno sale de la hora real de término (24 h -> 12 h de comida)', () => {
   const d = E.defaultData(0); const mon = at(2026, 12, 7, 20); E.startFirst(d, mon, mon);
   const now = at(2026, 12, 8, 12); // se olvidó confirmar; en realidad terminó a las 10:30
   assert.ok(E.finishFast(d, at(2026, 12, 8, 10, 30), now).ok);
-  assert.strictEqual(d.cur.nextStartTs, at(2026, 12, 8, 20)); assert.ok(!d.history[0].completed === false);
+  assert.strictEqual(d.cur.nextStartTs, at(2026, 12, 8, 22, 30)); assert.ok(!d.history[0].completed === false);
 });
 t('terminar antes del plan = no completado; no se puede terminar antes del inicio ni en el futuro', () => {
   const d = E.defaultData(0); const mon = at(2026, 12, 7, 20); E.startFirst(d, mon, mon);
@@ -151,21 +151,36 @@ t('terminar ayuno deja fase de comida manual: no parte solo ni aunque pase la ho
   assert.ok(E.startFirst(d, late, late).ok); assert.strictEqual(d.cur.phase, 'fasting'); assert.strictEqual(d.cur.startTs, late);
 });
 t('terminar ayuno registrado con inicio errado (00:10 del domingo) igual propone hoy 20:00', () => {
-  const d = E.defaultData(at(2026, 12, 19, 19)); const sat = at(2026, 12, 19, 20);
+  const d = E.defaultData(at(2026, 12, 19, 19)); d.plan.days.forEach(x => { x.hours = 16; x.h = 20; x.m = 0; }); const sat = at(2026, 12, 19, 20);
   E.startFirst(d, sat, sat); E.setStart(d, at(2026, 12, 20, 0, 10), at(2026, 12, 20, 1)); // inicio mal puesto: domingo 00:10
   const end = at(2026, 12, 20, 10, 15); assert.ok(E.finishFast(d, end, end + 20 * 60000).ok);
-  assert.strictEqual(d.cur.nextStartTs, at(2026, 12, 20, 20)); // hoy 20:00, no lunes
-  const e2 = E.defaultData(at(2026, 12, 19, 19)); E.startFirst(e2, sat, sat);
+  assert.strictEqual(d.cur.nextStartTs, at(2026, 12, 20, 18, 15)); // 10:15 + 8 h
+  const e2 = E.defaultData(at(2026, 12, 19, 19)); e2.plan.days.forEach(x => { x.hours = 16; x.h = 20; x.m = 0; }); E.startFirst(e2, sat, sat);
   E.finishFast(e2, at(2026, 12, 20, 22), at(2026, 12, 20, 22)); // ya pasó el 20:00 de hoy -> mañana
-  assert.strictEqual(e2.cur.nextStartTs, at(2026, 12, 21, 20));
+  assert.strictEqual(e2.cur.nextStartTs, at(2026, 12, 21, 6)); // 22:00 + 8 h
 });
 
 t('dato guardado con el cálculo viejo (lunes) se corrige solo al abrir la app', () => {
-  const d = E.defaultData(at(2026, 12, 19, 19)); const sat = at(2026, 12, 19, 20); E.startFirst(d, sat, sat);
+  const d = E.defaultData(at(2026, 12, 19, 19)); d.plan.days.forEach(x => { x.hours = 16; x.h = 20; x.m = 0; }); const sat = at(2026, 12, 19, 20); E.startFirst(d, sat, sat);
   const end = at(2026, 12, 20, 10, 15); E.finishFast(d, end, end);
   d.cur.nextStartTs = at(2026, 12, 21, 20); // como quedó guardado antes del arreglo
-  E.tick(d, at(2026, 12, 20, 10, 30)); assert.strictEqual(d.cur.nextStartTs, at(2026, 12, 20, 20));
-  assert.strictEqual(E.status(d, at(2026, 12, 20, 10, 30)).leftMs, 9.5 * H + 0 * H);
+  E.tick(d, at(2026, 12, 20, 10, 30)); assert.strictEqual(d.cur.nextStartTs, at(2026, 12, 20, 18, 15));
+  assert.strictEqual(E.status(d, at(2026, 12, 20, 10, 30)).leftMs, 7.75 * H);
+});
+
+t('ciclo dinámico: comida = 24 − horas; inicio real manda; fin = inicio + horas', () => {
+  const d = E.defaultData(at(2026, 12, 19, 19)); d.plan.days.forEach(x => { x.hours = 16; x.h = 20; x.m = 0; }); const sat = at(2026, 12, 19, 20); E.startFirst(d, sat, sat);
+  const end = at(2026, 12, 20, 10, 15); E.finishFast(d, end, end);
+  assert.strictEqual(d.cur.nextStartTs, at(2026, 12, 20, 18, 15)); assert.strictEqual(d.cur.nextHours, 16);
+  assert.strictEqual(E.tick(d, at(2026, 12, 20, 19)).map(e => e.type).join(), 'remind'); // avisa, no parte solo
+  assert.strictEqual(d.cur.phase, 'eating');
+  const ini = at(2026, 12, 20, 18, 30); E.startFirst(d, ini, ini + 60000);
+  assert.strictEqual(d.cur.phase, 'fasting'); assert.strictEqual(E.plannedEnd(d.cur), at(2026, 12, 21, 10, 30));
+});
+t('ciclo dinámico: otras horas de ayuno cambian la comida (12 h -> 12 h; 18 h -> 6 h)', () => {
+  const d = E.defaultData(at(2026, 12, 7, 19)); d.plan.days.forEach(x => { x.hours = 18; });
+  const mon = at(2026, 12, 7, 20); E.startFirst(d, mon, mon); const end = at(2026, 12, 8, 14);
+  E.finishFast(d, end, end); assert.strictEqual(d.cur.nextStartTs, at(2026, 12, 8, 20)); assert.strictEqual(d.cur.nextHours, 18);
 });
 
 console.log(n + ' pruebas OK');

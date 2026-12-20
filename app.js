@@ -1,7 +1,7 @@
 /* AyuNova - pantallas. La lógica está en engine.js. Datos solo en este dispositivo (localStorage + IndexedDB). */
 (function () {
   'use strict';
-  const E = window.Engine, H = E.H, DAY = E.DAY, APP_VERSION = '1.5.1';
+  const E = window.Engine, H = E.H, DAY = E.DAY, APP_VERSION = '1.6.0';
   const KEY = 'ayunova:data', KEY_LIB = 'ayunova:premios', KEY_UNDO = 'ayunova:antes-restaurar', KEY_PIN = 'ayunova:pin', KEY_WAIT = 'ayunova:pin-espera', KEY_BAD = 'ayunova:danado:';
   const DAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
   const now = () => Date.now();
@@ -138,7 +138,7 @@
   /* ---------- alertas ---------- */
   let banners = [];
   function fireAlert(ev) {
-    const msg = ev.type === 'remind' ? ['¿Iniciamos tu ayuno?', 'Pasó la hora de tu plan. Entra a Ayuno y toca «Iniciar ayuno» con la hora real.'] : ev.type === 'start' ? ['Hora de iniciar tu ayuno', 'Empieza tu ayuno de ' + D.cur.hours + ' h. ¡Tú puedes!'] : ['Terminó tu ayuno', 'Ya puedes comer. Entra a Ayuno y toca «Terminar ayuno» para confirmar.'];
+    const msg = ev.type === 'remind' ? ['¿Iniciamos tu ayuno?', 'Ya pasaron las horas de comida. Entra a Ayuno y toca «Iniciar ayuno» con la hora real.'] : ev.type === 'start' ? ['Hora de iniciar tu ayuno', 'Empieza tu ayuno de ' + D.cur.hours + ' h. ¡Tú puedes!'] : ['Terminó tu ayuno', 'Ya puedes comer. Entra a Ayuno y toca «Terminar ayuno» para confirmar.'];
     if (D.settings.alertBanner) { banners.push({ id: ev.key, t: msg[0], b: msg[1] }); renderBanners(); }
     if (D.settings.alertSound) playSound();
     if (D.settings.notif && 'Notification' in window && Notification.permission === 'granted') showNote(msg[0], msg[1], ev.key);
@@ -247,6 +247,7 @@
       <g fill="#3a2f22" text-anchor="middle"><text x="70" y="116" font-size="11">${L[0][0]}</text><text x="70" y="129" font-size="11">${L[0][1]}</text><text x="70" y="154" font-size="17" font-weight="700" fill="${red ? '#b3261e' : '#3a2f22'}">${L[1]}</text>
       <text x="230" y="116" font-size="11">${Rr[0][0]}</text><text x="230" y="129" font-size="11">${Rr[0][1]}</text><text x="230" y="154" font-size="17" font-weight="700">${Rr[1]}</text></g>${over}</svg>`;
   }
+  const planRef = st => { const d = D.plan.days[E.dayIdx(st.nextStartTs)]; return d ? 'Tu plan: ' + pad(d.h) + ':' + pad(d.m) + ' (referencia)' : ''; };
   const eatLeft = st => { const m = Math.max(0, Math.round(st.leftMs / 60000)); return 'Puedes comer hasta las ' + new Date(st.nextStartTs).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false }) + ' (te quedan ' + Math.floor(m / 60) + ' h ' + m % 60 + ' min)'; };
   function stateText(st) {
     if (st.phase === 'none') return '';
@@ -269,7 +270,7 @@
     let estado;
     if (st.phase === 'none') estado = `<p>Aún no has empezado un ayuno.</p><button class="primary fld" data-act="startFirst">Comenzar mi primer ayuno</button>`;
     else if (st.phase === 'fasting') estado = `<div class="status ${st.overdue ? 'red' : ''}">${stateText(st)}</div><p class="muted" style="text-align:center">${st.overdue ? 'Terminaba ' : 'Termina '}${fmtDT(st.endTs)}</p><button class="primary fld" data-act="goto" data-tab="ayuno">Ver mi reloj</button>`;
-    else estado = `<div class="status">${stateText(st)}</div><p class="muted" style="text-align:center">${st.manual ? 'Según tu plan, tu ayuno sería ' : 'Tu próximo ayuno empieza '}${fmtDT(st.nextStartTs)} (${st.nextHours} h)</p>${st.manual ? '<button class="primary fld" data-act="startFirst">Iniciar ayuno</button>' : ''}<button class="${st.manual ? '' : 'primary '}fld" data-act="goto" data-tab="ayuno">Ver mi reloj</button>`;
+    else estado = `<div class="status">${stateText(st)}</div><p class="muted" style="text-align:center">${st.manual ? 'Tu ayuno toca ' : 'Tu próximo ayuno empieza '}${fmtDT(st.nextStartTs)} (${st.nextHours} h)${st.manual ? '<br>' + planRef(st) : ''}</p>${st.manual ? '<button class="primary fld" data-act="startFirst">Iniciar ayuno</button>' : ''}<button class="${st.manual ? '' : 'primary '}fld" data-act="goto" data-tab="ayuno">Ver mi reloj</button>`;
     return `<div class="card"><div class="muted">Frase del día</div><div class="big">${fr ? '“' + esc(fr.texto) + '”' : '…'}</div></div>
     ${da ? `<div class="card"><div class="muted">Para saber</div><h3 style="margin-top:2px">${esc(da.titulo)}</h3><div>${esc(da.texto)}</div></div>` : ''}
     <div class="card"><h2>Estado</h2>${estado}</div>
@@ -428,7 +429,7 @@
     const st = E.status(D, now()), rb = $('#ringBox'); if (!rb) return;
     rb.innerHTML = ringSVG(st); $('#stTxt').textContent = stateText(st); $('#stTxt').className = 'status' + (st.overdue ? ' red' : '');
     $('#ringMsg').textContent = ringMsg(st);
-    $('#nextTxt').textContent = st.phase === 'eating' ? (st.manual ? 'Según tu plan: ' : 'Próximo ayuno: ') + fmtDT(st.nextStartTs) + ' (' + st.nextHours + ' h)' : (st.overdue ? 'Terminaba ' : 'Termina ') + fmtDT(st.endTs) + ' · ayuno de ' + st.hours + ' h' + progBadge();
+    $('#nextTxt').textContent = st.phase === 'eating' ? (st.manual ? 'Tu ayuno toca: ' : 'Próximo ayuno: ') + fmtDT(st.nextStartTs) + ' (' + st.nextHours + ' h)' + (st.manual ? ' · ' + planRef(st) : '') : (st.overdue ? 'Terminaba ' : 'Termina ') + fmtDT(st.endTs) + ' · ayuno de ' + st.hours + ' h' + progBadge();
   }
   function progBadge() {
     const c = D.cur; if (!c || c.phase !== 'fasting' || !E.progOn(D)) return '';
@@ -532,7 +533,7 @@
       <label for="impF">Restaurar desde un archivo</label><input type="file" id="impF" accept="application/json,.json" class="fld">
       ${getJSON(KEY_UNDO) ? `<button class="fld" style="margin-top:8px" data-act="undoImport">↩ Deshacer la última restauración (${fmtDT(getJSON(KEY_UNDO).ts)})</button>` : ''}</div>
     <div class="card"><h2>Apariencia</h2><select id="theme" class="fld"><option value="auto" ${s.theme === 'auto' ? 'selected' : ''}>Automático</option><option value="light" ${s.theme === 'light' ? 'selected' : ''}>Claro</option><option value="dark" ${s.theme === 'dark' ? 'selected' : ''}>Oscuro</option></select></div>
-    <div class="card"><h2>Acerca de</h2><p class="muted">AyuNova ${APP_VERSION} · formato de datos v${E.VERSION}. Protección contra borrado automático del navegador: <b>${persisted == null ? 'desconocido' : persisted ? 'sí' : 'no'}</b>. Tus datos no se envían a ningún servidor; solo se descarga la lista de premios. El ayuno no es adecuado para todas las personas: consulta a tu médico, sobre todo si tomas medicamentos o tienes una condición de salud.</p><p><a href="privacidad.html" target="_blank" rel="noopener">Política de privacidad</a></p><button class="danger fld" data-act="wipe">Borrar todos mis datos</button></div>`;
+    <div class="card"><h2>Acerca de</h2><p class="muted">AyuNova ${APP_VERSION} · formato de datos v${E.VERSION}. Protección contra borrado automático del navegador: <b>${persisted == null ? 'desconocido' : persisted ? 'sí' : 'no'}</b>. Tus datos no se envían a ningún servidor; solo se descarga la lista de premios. El ayuno no es adecuado para todas las personas: consulta a tu médico, sobre todo si tomas medicamentos o tienes una condición de salud.</p><p><a href="privacidad.html" target="_blank" rel="noopener">Política de privacidad</a></p><button class="danger fld" data-act="wipe">Borrar todos mis datos</button><br><button class="fld" data-act="upd">Buscar actualización</button></div>`;
   }
   let encOn = false, encPw = '', persisted = null;
   async function backupBlob() {
@@ -574,6 +575,7 @@
     if (a === 'goto') { tab = b.dataset.tab; editPlan = null; render(); window.scrollTo(0, 0); }
     else if (a === 'closeBanner') { banners.splice(+b.dataset.i, 1); renderBanners(); }
     else if (a === 'closeModal') closeModal();
+    else if (a === 'upd') { const r = window.__swReg; if (!r) return toast('Sin conexión al buscador de actualizaciones.'); toast('Buscando… tus datos no se tocan.'); r.update().then(() => setTimeout(() => toast('Listo. Si había versión nueva, la app se recarga sola.'), 2500)).catch(() => toast('No se pudo buscar. Revisa tu internet.')); }
     else if (a === 'startFirst') startModal();
     else if (a === 'startOk') { const t = fromInput(dtGet('fsIn')); if (t == null) return toast('Indica una hora válida.'); const r = E.startFirst(D, t, now()); if (r.error) return toast(r.error); if (!D.cur) toast('Tu plan no tiene días con ayuno.'); else if (r.scheduled) toast('Ayuno programado: empezará ' + fmtDT(D.cur.nextStartTs)); save(); closeModal(); tab = 'ayuno'; render(); }
     else if (a === 'preset') { const h = +b.dataset.h, u = E.unlocks(D); if (h > u.maxHours) return toast(lockMsg(h, u)); if (!longOk(h)) return; D.plan.days.forEach(d => d.hours = h); save(); render(); toast('Todos los días quedaron en ' + h + ' h.'); }
@@ -779,5 +781,9 @@
   if (getPin()) locked = true;
   if (navigator.storage && navigator.storage.persist) navigator.storage.persisted().then(p => p || navigator.storage.persist()).then(p => { persisted = p; if (tab === 'datos' && !locked) render(); }).catch(() => {});
   loadLib(); render(); loop(); scheduleSystem(); cmSync();
-  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').then(r => { window.__swReg = r; }).catch(() => {});
+  if ('serviceWorker' in navigator) { // versión nueva activa: recarga una sola vez (los datos no se tocan)
+    const had = !!navigator.serviceWorker.controller; let rec = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !rec) { rec = true; location.reload(); } });
+  }
 })();
