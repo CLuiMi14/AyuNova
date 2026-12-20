@@ -1,7 +1,7 @@
 /* AyuNova - pantallas. La lógica está en engine.js. Datos solo en este dispositivo (localStorage + IndexedDB). */
 (function () {
   'use strict';
-  const E = window.Engine, H = E.H, DAY = E.DAY, APP_VERSION = '1.6.0';
+  const E = window.Engine, H = E.H, DAY = E.DAY, APP_VERSION = '1.6.1';
   const KEY = 'ayunova:data', KEY_LIB = 'ayunova:premios', KEY_UNDO = 'ayunova:antes-restaurar', KEY_PIN = 'ayunova:pin', KEY_WAIT = 'ayunova:pin-espera', KEY_BAD = 'ayunova:danado:';
   const DAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
   const now = () => Date.now();
@@ -533,7 +533,7 @@
       <label for="impF">Restaurar desde un archivo</label><input type="file" id="impF" accept="application/json,.json" class="fld">
       ${getJSON(KEY_UNDO) ? `<button class="fld" style="margin-top:8px" data-act="undoImport">↩ Deshacer la última restauración (${fmtDT(getJSON(KEY_UNDO).ts)})</button>` : ''}</div>
     <div class="card"><h2>Apariencia</h2><select id="theme" class="fld"><option value="auto" ${s.theme === 'auto' ? 'selected' : ''}>Automático</option><option value="light" ${s.theme === 'light' ? 'selected' : ''}>Claro</option><option value="dark" ${s.theme === 'dark' ? 'selected' : ''}>Oscuro</option></select></div>
-    <div class="card"><h2>Acerca de</h2><p class="muted">AyuNova ${APP_VERSION} · formato de datos v${E.VERSION}. Protección contra borrado automático del navegador: <b>${persisted == null ? 'desconocido' : persisted ? 'sí' : 'no'}</b>. Tus datos no se envían a ningún servidor; solo se descarga la lista de premios. El ayuno no es adecuado para todas las personas: consulta a tu médico, sobre todo si tomas medicamentos o tienes una condición de salud.</p><p><a href="privacidad.html" target="_blank" rel="noopener">Política de privacidad</a></p><button class="danger fld" data-act="wipe">Borrar todos mis datos</button><br><button class="fld" data-act="upd">Buscar actualización</button></div>`;
+    <div class="card"><h2>Acerca de</h2><p class="muted">AyuNova ${APP_VERSION} · formato de datos v${E.VERSION}. Protección contra borrado automático del navegador: <b>${persisted == null ? 'desconocido' : persisted ? 'sí' : 'no'}</b>. Tus datos no se envían a ningún servidor; solo se descarga la lista de premios. El ayuno no es adecuado para todas las personas: consulta a tu médico, sobre todo si tomas medicamentos o tienes una condición de salud.</p><p><a href="privacidad.html" target="_blank" rel="noopener">Política de privacidad</a></p><div id="clm-host"></div></div>`;
   }
   let encOn = false, encPw = '', persisted = null;
   async function backupBlob() {
@@ -558,6 +558,7 @@
       ${info.dropped ? `<p class="muted">⚠ ${info.dropped} registros dañados del archivo se omitirán.</p>` : ''}<p class="muted">Antes se guarda una copia de tus datos actuales: podrás deshacerlo en Datos.</p>
       <div class="row"><button class="primary" data-act="importOk">Restaurar</button><button data-act="closeModal">Cancelar</button></div>`);
   }
+  if (window.CL_MANT) window.CL_MANT.backup = () => doExport(false);
   const backupName = () => 'ayunova-respaldo-' + toInput(now()).slice(0, 10) + '.json';
 
   /* ---------- acciones ---------- */
@@ -575,7 +576,6 @@
     if (a === 'goto') { tab = b.dataset.tab; editPlan = null; render(); window.scrollTo(0, 0); }
     else if (a === 'closeBanner') { banners.splice(+b.dataset.i, 1); renderBanners(); }
     else if (a === 'closeModal') closeModal();
-    else if (a === 'upd') { const r = window.__swReg; if (!r) return toast('Sin conexión al buscador de actualizaciones.'); toast('Buscando… tus datos no se tocan.'); r.update().then(() => setTimeout(() => toast('Listo. Si había versión nueva, la app se recarga sola.'), 2500)).catch(() => toast('No se pudo buscar. Revisa tu internet.')); }
     else if (a === 'startFirst') startModal();
     else if (a === 'startOk') { const t = fromInput(dtGet('fsIn')); if (t == null) return toast('Indica una hora válida.'); const r = E.startFirst(D, t, now()); if (r.error) return toast(r.error); if (!D.cur) toast('Tu plan no tiene días con ayuno.'); else if (r.scheduled) toast('Ayuno programado: empezará ' + fmtDT(D.cur.nextStartTs)); save(); closeModal(); tab = 'ayuno'; render(); }
     else if (a === 'preset') { const h = +b.dataset.h, u = E.unlocks(D); if (h > u.maxHours) return toast(lockMsg(h, u)); if (!longOk(h)) return; D.plan.days.forEach(d => d.hours = h); save(); render(); toast('Todos los días quedaron en ' + h + ' h.'); }
@@ -657,7 +657,6 @@
     else if (a === 'notif') toggleNotif();
     else if (a === 'export') doExport(false);
     else if (a === 'share') doExport(true);
-    else if (a === 'wipe') { if (confirm('Se borrarán TODOS tus datos de AyuNova en este dispositivo (incluido el PIN). Las medidas compartidas con Mi rutina y Calorías NO se borran. ¿Seguro?') && confirm('Última confirmación: no se puede deshacer. ¿Borrar todo?')) { wipeAll(); render(); } }
     else if (a === 'importOk') {
       try { localStorage.setItem(KEY_UNDO, JSON.stringify({ ts: now(), data: D })); } catch (e) { return toast('No hay espacio para guardar la copia previa: restauración cancelada.'); }
       D = pendingImport; pendingImport = null; badRaw = null; save(); closeModal(); render(); toast('Datos restaurados.'); cmSync();
