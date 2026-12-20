@@ -39,7 +39,8 @@
     const y = g('y'), m = g('m'), dm = new Date(y, m, 0).getDate(), d = Math.min(g('d'), dm);
     const ds = y + '-' + pad(m) + '-' + pad(d);
     if (dateOnly) return ds;
-    const te = document.getElementById(id + '_t'), tv = te && /^\d{2}:\d{2}/.test(te.value) ? te.value.slice(0, 5) : '00:00';
+    const te = document.getElementById(id + '_t'), tv = te && /^\d{2}:\d{2}/.test(te.value) ? te.value.slice(0, 5) : null;
+    if (tv == null) return ''; // sin hora no se adivina 00:00: queda inválido y se pide la hora
     return ds + 'T' + tv;
   };
   const dtSet = (id, v) => {

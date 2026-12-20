@@ -150,4 +150,14 @@ t('terminar ayuno deja fase de comida manual: no parte solo ni aunque pase la ho
   assert.strictEqual(E.migrate(JSON.parse(JSON.stringify(d)), late).cur.manual, true);
   assert.ok(E.startFirst(d, late, late).ok); assert.strictEqual(d.cur.phase, 'fasting'); assert.strictEqual(d.cur.startTs, late);
 });
+t('terminar ayuno registrado con inicio errado (00:10 del domingo) igual propone hoy 20:00', () => {
+  const d = E.defaultData(at(2026, 12, 19, 19)); const sat = at(2026, 12, 19, 20);
+  E.startFirst(d, sat, sat); E.setStart(d, at(2026, 12, 20, 0, 10), at(2026, 12, 20, 1)); // inicio mal puesto: domingo 00:10
+  const end = at(2026, 12, 20, 10, 15); assert.ok(E.finishFast(d, end, end + 20 * 60000).ok);
+  assert.strictEqual(d.cur.nextStartTs, at(2026, 12, 20, 20)); // hoy 20:00, no lunes
+  const e2 = E.defaultData(at(2026, 12, 19, 19)); E.startFirst(e2, sat, sat);
+  E.finishFast(e2, at(2026, 12, 20, 22), at(2026, 12, 20, 22)); // ya pasó el 20:00 de hoy -> mañana
+  assert.strictEqual(e2.cur.nextStartTs, at(2026, 12, 21, 20));
+});
+
 console.log(n + ' pruebas OK');

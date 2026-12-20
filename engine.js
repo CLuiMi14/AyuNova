@@ -77,6 +77,16 @@
   }
 
   /* ---------- ciclo ---------- */
+  // Primer inicio del plan posterior a un instante (puede ser hoy mismo si la hora aún no pasa).
+  function nextSlotFrom(d, ts) {
+    for (let i = 0; i <= 7; i++) {
+      const t = atDay(ts, i, 0, 0), di = dayIdx(t), p = d.plan.days[di], hrs = hoursFor(d, di, t);
+      if (hrs <= 0) continue;
+      const st = atDay(ts, i, p.h, p.m);
+      if (st > ts) return { startTs: st, hours: hrs, dateTs: startOfDay(t) };
+    }
+    return null;
+  }
   function beginAt(d, startTs) { // empieza un ayuno en startTs según el plan de ese día
     const hrs = hoursFor(d, dayIdx(startTs), startTs);
     if (hrs > 0) { d.cur = { phase: 'fasting', startTs, hours: hrs, slotDate: startOfDay(startTs) }; return; }
@@ -123,7 +133,7 @@
     if (endTs > now + MIN) return { error: 'La hora de término no puede estar en el futuro.' };
     const actualH = (endTs - c.startTs) / H;
     d.history.push({ id: 'f' + c.startTs, startTs: c.startTs, endTs, plannedH: c.hours, actualH, completed: endTs - c.startTs >= c.hours * H });
-    const n = nextSlot(d.plan, c.slotDate, d);
+    const n = nextSlotFrom(d, Math.max(endTs, now));
     if (!n) d.cur = null;
     else d.cur = { phase: 'eating', manual: true, startTs: endTs, nextStartTs: n.startTs, nextHours: n.hours, nextSlotDate: n.dateTs }; // fase de comida: el ayuno nuevo lo inicia el usuario
     const credited = creditWeek(d, c.startTs);
@@ -313,5 +323,5 @@
     if (nac > t || nac < '1900-01-01') return null;
     return +t.slice(0, 4) - +nac.slice(0, 4) - (t.slice(5) < nac.slice(5) ? 1 : 0);
   }
-  return { ageFromBirth, H, MIN, DAY, VERSION, MINOR_MAX, ADULT, defaultData, dayIdx, startOfDay, atDay, weekStart, weekKey, weeklyGoal, nextSlot, finCalc, unlocks, startFirst, beginAt, plannedEnd, tick, finishFast, editFast, addFast, deleteFast, discardCurrent, setStart, editWeight, weekHoursDone, weekProgress, hoursFor, progExtra, progLevel, progOn, goalFor, setProg, defaultProg, snapGoal, weekStat, monthStat, monthsStat, prizesAvailable, redeem, daily, STAGES, stageIndex, status, addWeight, migrate };
+  return { ageFromBirth, H, MIN, DAY, VERSION, MINOR_MAX, ADULT, defaultData, dayIdx, startOfDay, atDay, weekStart, weekKey, weeklyGoal, nextSlot, nextSlotFrom, finCalc, unlocks, startFirst, beginAt, plannedEnd, tick, finishFast, editFast, addFast, deleteFast, discardCurrent, setStart, editWeight, weekHoursDone, weekProgress, hoursFor, progExtra, progLevel, progOn, goalFor, setProg, defaultProg, snapGoal, weekStat, monthStat, monthsStat, prizesAvailable, redeem, daily, STAGES, stageIndex, status, addWeight, migrate };
 });
