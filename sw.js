@@ -1,6 +1,6 @@
 /* AyuNova - service worker. Sube el número de VERSION cuando cambies archivos de la app. */
-const VERSION = 'ayunova-v28';
-const SHELL = ['./', 'index.html', 'styles.css', 'medidas.js', 'guardar.js', 'mantenimiento.js', 'mant-config.js', 'grafico.js', 'engine.js', 'app.js', 'manifest.webmanifest', 'premios.json', 'privacidad.html', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
+const VERSION = 'ayunova-v29';
+const SHELL = ['./', 'index.html', 'styles.css', 'medidas.js', 'guardar.js', 'mantenimiento.js','actualizacion.js', 'mant-config.js', 'grafico.js', 'engine.js', 'app.js', 'manifest.webmanifest', 'premios.json', 'privacidad.html', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
 
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 // Solo borra cachés antiguas de AyuNova: otras apps del mismo sitio (cluimi14.github.io) tienen las suyas.
@@ -27,3 +27,5 @@ self.addEventListener('notificationclick', e => {
 
 // Autorreparación: si el navegador borró archivos guardados, se bajan de nuevo al abrir la app con internet.
 async function ensure(){const c=await caches.open(VERSION);const falta=[];for(const u of SHELL)if(!(await c.match(u)))falta.push(u);await Promise.allSettled(falta.map(u=>c.add(new Request(u,{cache:'reload'}))))}
+// Aviso de actualización: permite activar de inmediato una versión nueva que esté esperando.
+self.addEventListener('message',e=>{if(e.data&&e.data.type==='SKIP_WAITING')self.skipWaiting()});
