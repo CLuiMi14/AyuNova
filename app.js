@@ -778,8 +778,5 @@
   if (navigator.storage && navigator.storage.persist) navigator.storage.persisted().then(p => p || navigator.storage.persist()).then(p => { persisted = p; if (tab === 'datos' && !locked) render(); }).catch(() => {});
   loadLib(); render(); loop(); scheduleSystem(); cmSync();
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').then(r => { window.__swReg = r; }).catch(() => {});
-  if ('serviceWorker' in navigator) { // versión nueva activa: recarga una sola vez (los datos no se tocan)
-    const had = !!navigator.serviceWorker.controller; let rec = false;
-    navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !rec) { rec = true; location.reload(); } });
-  }
+  // Versión nueva: la avisa actualizacion.js (aviso verde); ya no se recarga sola para no cortar lo que estés haciendo.
 })();
