@@ -14,4 +14,8 @@ t('plan inicial fijo y ritmo vigente (cambios)', () => {
   assert.ok(Math.abs(G.esperadoVig({ obj: 'Bajar', target: 90, grams: 1000, start: '2026-12-15', startW: 100 }, '2026-12-29') - 98) < 1e-9);
   const h = G.hitos(p, { f: '2026-12-29', v: 98 }); assert.strictEqual(h.kgSem, 0.5); assert.strictEqual(h.fMeta, '2027-04-20'); // 8 kg a 0,5 kg/sem = 16 sem desde el último pesaje
 });
+t('pesaje anterior al inicio del plan: misma fecha que el plan inicial', () => {
+  const p = { obj: 'Bajar', target: 90, grams: 750, start: '2026-12-31', startW: 103.1 };
+  assert.strictEqual(G.hitos(p, { f: '2026-12-17', v: 103.1 }).fMeta, G.planInicial(p).fMeta);
+});
 console.log(n + ' pruebas OK');

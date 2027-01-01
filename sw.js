@@ -1,8 +1,8 @@
 /* AyuNova - service worker. Sube el número de VERSION cuando cambies archivos de la app. */
-const VERSION = 'ayunova-v33';
+const VERSION = 'ayunova-v34';
 const SHELL = ['./', 'index.html', 'styles.css', 'medidas.js', 'guardar.js', 'mantenimiento.js','actualizacion.js','luilab-firma.js', 'mant-config.js', 'grafico.js', 'luilab-hora.js', 'engine.js', 'app.js', 'manifest.webmanifest', 'premios.json', 'privacidad.html', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
 
-self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
+self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())); });
 // Solo borra cachés antiguas de AyuNova: otras apps del mismo sitio (cluimi14.github.io) tienen las suyas.
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('ayunova-') && k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));
