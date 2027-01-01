@@ -45,8 +45,8 @@
     if (!plan || !ult || !plan.grams || !plan.target || plan.obj === 'Mantener') return null;
     var gap = Math.abs(ult.v - plan.target), r = gVig(plan) / 1000; // kg por semana (ritmo vigente)
     if (gap < 0.05) return { lograda: true };
-    var semMeta = gap / r;
-    return { lograda: false, pesoMitad: (ult.v + plan.target) / 2, fMitad: add(ult.f, Math.ceil(semMeta / 2 * SEM)), fMeta: add(ult.f, Math.ceil(semMeta * SEM)), desde: ult.f, kgSem: r };
+    var semMeta = gap / r, base = plan.start && plan.start > ult.f ? plan.start : ult.f; // un pesaje anterior al inicio del plan cuenta desde el inicio
+    return { lograda: false, pesoMitad: (ult.v + plan.target) / 2, fMitad: add(base, Math.ceil(semMeta / 2 * SEM)), fMeta: add(base, Math.ceil(semMeta * SEM)), desde: base, kgSem: r };
   }
 
   /* Marcas verticales según el período: 1 mes = cada semana (múltiplos de 7 días desde hoy); el resto = cada 1.º de mes. */
@@ -128,16 +128,16 @@
         }
         h = ult ? hitos(plan, { f: ult.f, v: ult.y }) : null;
         if (h && !h.lograda) {
-          var xu = ult.x, xm = diff(hoy, h.fMitad), xf = diff(hoy, h.fMeta), xe = Math.min(x1, xf);
+          var xu = diff(hoy, h.desde), xm = diff(hoy, h.fMitad), xf = diff(hoy, h.fMeta), xe = Math.min(x1, xf);
           if (xe > xu) { var ye = ult.y + (plan.target - ult.y) * ((xe - xu) / (xf - xu)); ser.push({ pts: [{ x: xu, y: ult.y }, { x: xe, y: ye }], c: AZ, w: 2.5, dash: '8 4' }); ys.push(ye); }
           pts.push({ x: xm, y: h.pesoMitad, c: OR }, { x: xf, y: plan.target, c: '#1d8a5b' });
         }
-        leg += ' &nbsp; <b style="color:' + AZ + '">┅</b> Plan inicial' + (camb.length ? ' &nbsp; <b style="color:#d9862b">╌</b> Ritmo vigente' : '') + ' &nbsp; <b style="color:' + AZ + '">╌</b> Desde último pesaje &nbsp; <b style="color:#1d8a5b">╌</b> Meta';
+        leg += ' &nbsp; <b style="color:' + AZ + '">┅</b> Plan inicial' + (camb.length ? ' &nbsp; <b style="color:#d9862b">╌</b> Ritmo vigente' : '') + ' &nbsp; <b style="color:' + AZ + '">╌</b> Proyección actual &nbsp; <b style="color:#1d8a5b">╌</b> Meta';
         var an = ult ? animo(plan, { v: ult.y }, hoy) : null;
         if (an) extra += '<div style="' + card + ';background:#eef6f0;border-color:#cfe3d5"><div style="font-weight:700;font-size:15px">' + an.t + '</div><div style="font-size:13px;color:#555;margin-top:2px">' + an.s + '</div></div>';
-        var pi = planInicial(plan), pini = pi ? '<div style="font-size:12px;color:#777;white-space:nowrap;line-height:1.4">Plan inicial 50%: ' + fmtL(pi.fMitad) + '</div><div style="font-size:12px;color:#777;white-space:nowrap;line-height:1.4">Plan inicial meta: ' + fmtL(pi.fMeta) + '</div>' : '';
+        var pi = planInicial(plan), pini = pi && h && (pi.fMeta !== h.fMeta || pi.fMitad !== h.fMitad) ? '<div style="font-size:12px;color:#777;white-space:nowrap;line-height:1.4">Plan inicial 50%: ' + fmtL(pi.fMitad) + '</div><div style="font-size:12px;color:#777;white-space:nowrap;line-height:1.4">Plan inicial meta: ' + fmtL(pi.fMeta) + '</div>' : '';
         if (h && !h.lograda) extra += '<div style="' + card + ';line-height:1.6"><div style="white-space:nowrap">🎯 <b>50% de la meta</b>: ' + fmtL(h.fMitad) + ' · ' + f1(h.pesoMitad) + ' kg</div><div style="white-space:nowrap">🏁 <b>Meta ' + f1(plan.target) + ' kg</b>: ' + fmtL(h.fMeta) + '</div>' + pini +
-          '<div style="font-size:12px;color:#777;margin-top:4px;line-height:1.4">Desde tu último pesaje (' + fmtL(h.desde) + ', ' + f1(ult.y) + ' kg) al ritmo de tu plan (' + f1(h.kgSem) + ' kg por semana). Se recalcula con cada pesaje.</div></div>';
+          '<div style="font-size:12px;color:#777;margin-top:4px;line-height:1.4">' + (h.desde === ult.f ? 'Desde tu último pesaje (' + fmtL(h.desde) + ', ' + f1(ult.y) + ' kg)' : 'Desde el inicio de tu plan (' + fmtL(h.desde) + '), con tu último peso (' + f1(ult.y) + ' kg),') + ' al ritmo de tu plan (' + f1(h.kgSem) + ' kg por semana). Se recalcula con cada pesaje.</div></div>';
         else if (h && h.lograda) extra += '<div style="' + card + '">🏁 <b>¡Llegaste a tu meta de ' + f1(plan.target) + ' kg!</b></div>';
       } else extra = '<div style="' + card + ';font-size:13px;color:#666">Define tu plan en Gramo a Gramo (meta y ritmo) para ver la línea esperada, la meta y las fechas del 50% y de llegada.</div>';
     }
