@@ -137,9 +137,22 @@
 
   /* ---------- alertas ---------- */
   let banners = [];
+  // Aviso corto en rojo (junto a la «i»): sale del estado real, así desaparece solo al iniciar o terminar el ayuno.
+  function alertWord(st) {
+    if (st.phase === 'fasting' && st.overdue) return 'Terminar ayuno';
+    if (st.phase === 'eating' && st.manual && now() >= st.nextStartTs) return 'Iniciar ayuno';
+    return '';
+  }
+  let chipLast = null;
+  function renderAlertChip() {
+    const el = $('#hdrAlert'); if (!el) return;
+    const w = locked || !D.settings.alertBanner ? '' : alertWord(E.status(D, now()));
+    if (w === chipLast) return; chipLast = w;
+    el.innerHTML = w ? `<button class="alertchip" data-act="goto" data-tab="ayuno">🚩 ${w}</button>` : '';
+  }
   function fireAlert(ev) {
     const msg = ev.type === 'remind' ? ['¿Iniciamos tu ayuno?', 'Ya pasaron las horas de comida. Entra a Ayuno y toca «Iniciar ayuno» con la hora real.'] : ev.type === 'start' ? ['Hora de iniciar tu ayuno', 'Empieza tu ayuno de ' + D.cur.hours + ' h. ¡Tú puedes!'] : ['Terminó tu ayuno', 'Ya puedes comer. Entra a Ayuno y toca «Terminar ayuno» para confirmar.'];
-    if (D.settings.alertBanner) { banners.push({ id: ev.key, t: msg[0], b: msg[1] }); renderBanners(); }
+    renderAlertChip();
     if (D.settings.alertSound) playSound();
     if (D.settings.notif && 'Notification' in window && Notification.permission === 'granted') showNote(msg[0], msg[1], ev.key);
   }
@@ -171,7 +184,7 @@
   function render() {
     document.documentElement.dataset.theme = D.settings.theme;
     if (locked) { $('#view').innerHTML = ''; return renderLock(); }
-    renderNav(); renderBanners();
+    renderNav(); renderBanners(); chipLast = null; renderAlertChip();
     const v = $('#view'); v.innerHTML = ({ inicio: vInicio, plan: vPlan, ayuno: vAyuno, horas: vHoras, peso: vPeso, premios: vPremios, datos: vDatos })[tab]();
     if (tab === 'plan') refreshPlanLive();
     live();
@@ -234,7 +247,7 @@
     const fast = st.phase === 'fasting';
     const L = fast ? [['faltan para', 'comer'], st.overdue ? '0:00:00' : fmtHMS(st.leftMs)] : [['faltan para', 'iniciar ayuno'], fmtHMS(st.leftMs)];
     const Rr = fast ? [['llevas', 'de ayuno'], fmtHMS(st.doneMs)] : [['llevas', 'comiendo'], fmtHMS(st.doneMs)];
-    const over = st.overdue ? `<text x="150" y="228" text-anchor="middle" font-size="14" font-weight="700" fill="#b3261e">+${fmtHM(st.overMs)} te pasaste del término</text><text x="150" y="82" text-anchor="middle" font-size="22">🚩</text>` : '';
+    const over = st.overdue ? `<text x="150" y="82" text-anchor="middle" font-size="22">🚩</text>` : '';
     return `<svg viewBox="0 0 300 300" role="img" aria-label="Reloj de ayuno">
       <circle cx="150" cy="150" r="${R}" fill="none" stroke="var(--line)" stroke-width="12"/>
       <circle cx="150" cy="150" r="${R}" fill="none" stroke="${col}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${(C * p).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 150 150)"/>
@@ -251,10 +264,12 @@
   const eatLeft = st => { const m = Math.max(0, Math.round(st.leftMs / 60000)); return 'Puedes comer hasta las ' + new Date(st.nextStartTs).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false }) + ' (te quedan ' + Math.floor(m / 60) + ' h ' + m % 60 + ' min)'; };
   function stateText(st) {
     if (st.phase === 'none') return '';
-    if (st.phase === 'fasting') return st.overdue ? '🚩 Confirma el fin de tu ayuno' : '🟢 Ayunando';
+    if (st.phase === 'fasting') return st.overdue ? '🚩 Terminar ayuno' : '🟢 Ayunando';
+    if (st.phase === 'eating' && st.manual && now() >= st.nextStartTs) return '🚩 Iniciar ayuno';
     return '🍽️ Ventana de comida' + (st.manual && st.leftMs > 0 && st.leftMs < 24 * 3600000 ? ' · ' + eatLeft(st) : '');
   }
   function ringMsg(st) {
+    if (alertWord(st)) return '';
     if (st.phase === 'eating' && st.manual) return 'Terminaste tu ayuno. Cuando dejes de comer, toca «Iniciar ayuno» e indica desde qué hora ayunas.';
     if (st.phase === 'eating') return 'Ventana de comida: elige comida real, come con calma y toma agua.';
     if (st.overdue) return 'Ya cumpliste tu ayuno. ¡Gran trabajo! Toca «Terminar ayuno» e indica a qué hora comiste.';
@@ -269,8 +284,8 @@
     const pct = wp.goal ? Math.min(100, Math.round(wp.done / wp.goal * 100)) : 0;
     let estado;
     if (st.phase === 'none') estado = `<p>Aún no has empezado un ayuno.</p><button class="primary fld" data-act="startFirst">Comenzar mi primer ayuno</button>`;
-    else if (st.phase === 'fasting') estado = `<div class="status ${st.overdue ? 'red' : ''}">${stateText(st)}</div><p class="muted" style="text-align:center">${st.overdue ? 'Terminaba ' : 'Termina '}${fmtDT(st.endTs)}</p><button class="primary fld" data-act="goto" data-tab="ayuno">Ver mi reloj</button>`;
-    else estado = `<div class="status">${stateText(st)}</div><p class="muted" style="text-align:center">${st.manual ? 'Tu ayuno toca ' : 'Tu próximo ayuno empieza '}${fmtDT(st.nextStartTs)} (${st.nextHours} h)${st.manual ? '<br>' + planRef(st) : ''}</p>${st.manual ? '<button class="primary fld" data-act="startFirst">Iniciar ayuno</button>' : ''}<button class="${st.manual ? '' : 'primary '}fld" data-act="goto" data-tab="ayuno">Ver mi reloj</button>`;
+    else if (st.phase === 'fasting') estado = `<div class="status ${alertWord(st) ? 'red' : ''}">${stateText(st)}</div><p class="muted" style="text-align:center">${st.overdue ? 'Terminaba ' : 'Termina '}${fmtDT(st.endTs)}</p><button class="primary fld" data-act="goto" data-tab="ayuno">Ver mi reloj</button>`;
+    else estado = `<div class="status ${alertWord(st) ? 'red' : ''}">${stateText(st)}</div><p class="muted" style="text-align:center">${st.manual ? 'Tu ayuno toca ' : 'Tu próximo ayuno empieza '}${fmtDT(st.nextStartTs)} (${st.nextHours} h)${st.manual ? '<br>' + planRef(st) : ''}</p>${st.manual ? '<button class="primary fld" data-act="startFirst">Iniciar ayuno</button>' : ''}<button class="${st.manual ? '' : 'primary '}fld" data-act="goto" data-tab="ayuno">Ver mi reloj</button>`;
     return `<div class="card"><div class="muted">Frase del día</div><div class="big">${fr ? '“' + esc(fr.texto) + '”' : '…'}</div></div>
     ${da ? `<div class="card"><div class="muted">Para saber</div><h3 style="margin-top:2px">${esc(da.titulo)}</h3><div>${esc(da.texto)}</div></div>` : ''}
     <div class="card"><h2>Estado</h2>${estado}</div>
@@ -429,7 +444,7 @@
   }
   function liveAyuno() {
     const st = E.status(D, now()), rb = $('#ringBox'); if (!rb) return;
-    rb.innerHTML = ringSVG(st); $('#stTxt').textContent = stateText(st); $('#stTxt').className = 'status' + (st.overdue ? ' red' : '');
+    rb.innerHTML = ringSVG(st); $('#stTxt').textContent = stateText(st); $('#stTxt').className = 'status' + (alertWord(st) ? ' red' : '');
     $('#ringMsg').textContent = ringMsg(st);
     $('#nextTxt').textContent = st.phase === 'eating' ? (st.manual ? 'Tu ayuno toca: ' : 'Próximo ayuno: ') + fmtDT(st.nextStartTs) + ' (' + st.nextHours + ' h)' + (st.manual ? ' · ' + planRef(st) : '') : (st.overdue ? 'Terminaba ' : 'Termina ') + fmtDT(st.endTs) + ' · ayuno de ' + st.hours + ' h' + progBadge();
   }
@@ -653,7 +668,7 @@
       toast(e != null && e < E.ADULT ? 'Datos guardados. Menores de 18: ayunos de máximo ' + E.MINOR_MAX + ' h.' : 'Datos guardados.'); render();
     }
     else if (a === 'testSound') playSound(readSound());
-    else if (a === 'testAlert') { fireAlert({ type: 'end', key: 'test' + now() }); }
+    else if (a === 'testAlert') { fireAlert({ type: 'end', key: 'test' + now() }); toast('Prueba: suena y llega el aviso. El aviso rojo solo sale cuando corresponde.'); }
     else if (a === 'notif') toggleNotif();
     else if (a === 'export') doExport(false);
     else if (a === 'share') doExport(true);
@@ -705,7 +720,7 @@
     const ev = E.tick(D, now());
     if (E.snapGoal(D, now())) save();
     if (ev.length) { save(); ev.forEach(fireAlert); scheduleSystem(); if (tab === 'inicio' || tab === 'ayuno') render(); }
-    live();
+    live(); renderAlertChip();
   }
   setInterval(loop, 1000);
   document.addEventListener('visibilitychange', () => {

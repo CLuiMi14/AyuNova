@@ -85,3 +85,6 @@ button.link{border:0;background:none;color:var(--muted);text-decoration:underlin
 :root{--llh-texto:var(--text);--llh-texto2:var(--muted);--llh-sup:var(--card);--llh-borde:var(--line);--llh-suave:var(--beige);--llh-acento:var(--green)}
 :root[data-theme=dark]{--llh-suave:var(--line)}
 @media (prefers-color-scheme:dark){:root[data-theme=auto]{--llh-suave:var(--line)}}
+
+button.alertchip{min-height:36px;padding:4px 12px;border-radius:12px;background:#ffe3df;color:#b3261e;border:1px solid var(--red);font-weight:700;font-size:15px;white-space:nowrap}
+#hdrAlert{display:inline-flex}
