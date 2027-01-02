@@ -181,7 +181,7 @@
     inicio: 'Ves la frase del día, el estado de tu ayuno y tu avance de la semana. «Elegir ayuno» pone las mismas horas todos los días.',
     plan: 'Define para cada día la hora de inicio y cuántas horas ayunas. El fin se calcula solo. Toca ✏ Editar para cambiarlo. «Ayuno progresivo» sube 1 o 2 días cada semana.',
     ayuno: 'El reloj muestra cuánto llevas y cuánto falta. Si te pasas aparece una bandera roja: toca «Terminar ayuno» e indica la hora real. «ⓘ Etapas» explica cada fase.',
-    horas: 'Barras de tus horas reales de ayuno: por semana del mes, últimos 6 y últimos 12 meses. Verde = cumpliste la meta, naranja = no. Toca una barra para ver el detalle.',
+    horas: 'Barras de tus horas reales de ayuno: un solo gráfico con selector: semanas del mes, 6 o 12 meses. Verde = cumpliste la meta, naranja = no. Toca una barra para ver el detalle.',
     peso: 'Anota peso, cintura y cadera (basta con una). Se comparten con Mi rutina y Calorías en este teléfono. El IMC usa tu altura (en Datos). ✏ corrige un registro y ✕ lo borra.',
     premios: 'Cada semana que cumples el 100% de tus horas ganas 1 premio. Elige una categoría y canjéalo; los que no uses se acumulan.',
     datos: 'Tu altura, alertas, sonido, PIN opcional, respaldo y apariencia. Respalda cada semana: tus datos solo viven en este teléfono.'
@@ -343,7 +343,7 @@
   }
 
   /* ---------- HORAS (estadísticas) ---------- */
-  let statM = null, statSel = null;
+  let statM = null, statSel = null, statR = 'w';
   const fh = x => (Math.round(x * 10) / 10).toString().replace('.', ',');
   const MES3 = m => MESES[m].slice(0, 3).replace(/^./, c => c.toUpperCase());
   function barsSVG(items, inside) {
@@ -378,11 +378,13 @@
       det = `<b>${esc(MESES[sel.m.m])} ${sel.m.y}</b><p style="margin:4px 0">Real <b>${fh(sel.hours)} h</b> de <b>${fh(sel.goal)} h</b> de meta ${sel.ok ? '🟩' : '🟧'}${sel.goal > 0 ? ' · ' + Math.round(sel.hours / sel.goal * 100) + '%' : ''}</p><p class="muted" style="margin:0">Semanas cumplidas: ${ok} de ${sel.m.weeks.length}</p>`;
     }
     const nav = `<div class="row nw" style="justify-content:space-between;align-items:center"><button class="mini" data-act="statPrev" ${hasPrev ? '' : 'disabled'} aria-label="Mes anterior">◀</button><h2 style="margin:0;text-align:center">${esc(MESES[statM.m].replace(/^./, x => x.toUpperCase()))} ${statM.y}</h2><button class="mini" data-act="statNext" ${isNow ? 'disabled' : ''} aria-label="Mes siguiente">▶</button></div>`;
-    return `<div class="card">${nav}<p class="muted" style="text-align:center;margin:4px 0">${ms.weeks.length ? `Real <b>${fh(ms.hours)} h</b> de <b>${fh(ms.goal)} h</b> de meta · ${Math.round(ms.pct)}%` : 'Sin datos este mes.'}</p>
-      ${ms.weeks.length ? barsSVG(wItems, true) : ''}<p class="muted">Número dentro = horas reales · arriba = % de la meta · línea punteada = meta · 🟩 cumplió 🟧 no · * semana en curso (las semanas se cuentan por su jueves).</p></div>
-    <div class="card"><h3 style="margin-top:0">Detalle</h3>${det}</div>
-    <div class="card"><h3 style="margin-top:0">Últimos 6 meses</h3>${barsSVG(m6, true)}</div>
-    <div class="card"><h3 style="margin-top:0">Últimos 12 meses</h3>${barsSVG(m12, false)}<p class="muted">Arriba el % de la meta; abajo el mes y sus horas.</p></div>`;
+    const rs = [['w', 'Semanas'], ['6', '6 meses'], ['12', '12 meses']];
+    const chips = `<div class="ranges">${rs.map(r => `<button data-act="statR" data-r="${r[0]}" class="${statR === r[0] ? 'sel' : ''}" style="padding:6px 4px;min-height:38px">${r[1]}</button>`).join('')}</div>`;
+    let body;
+    if (statR === 'w') body = `${nav}<p class="muted" style="text-align:center;margin:4px 0">${ms.weeks.length ? `Real <b>${fh(ms.hours)} h</b> de <b>${fh(ms.goal)} h</b> de meta · ${Math.round(ms.pct)}%` : 'Sin datos este mes.'}</p>${ms.weeks.length ? barsSVG(wItems, true) : ''}<p class="muted">Número dentro = horas reales · arriba = % de la meta · línea punteada = meta · 🟩 cumplió 🟧 no · * semana en curso (las semanas se cuentan por su jueves).</p>`;
+    else body = `<h3 style="margin:10px 0 6px">Últimos ${statR} meses</h3>${barsSVG(statR === '6' ? m6 : m12, statR === '6')}<p class="muted">${statR === '6' ? 'Número dentro = horas reales · arriba = % de la meta.' : 'Arriba el % de la meta; abajo el mes y sus horas.'}</p>`;
+    return `<div class="card"><h2 style="margin-top:0">Horas de ayuno</h2>${chips}${body}</div>
+    <div class="card"><h3 style="margin-top:0">Detalle</h3>${det}</div>`;
   }
 
   function refreshPlanLive() {
@@ -577,6 +579,7 @@
     else if (a === 'startOk') { const t = fromInput(dtGet('fsIn')); if (t == null) return toast('Indica una hora válida.'); const r = E.startFirst(D, t, now()); if (r.error) return toast(r.error); if (!D.cur) toast('Tu plan no tiene días con ayuno.'); else if (r.scheduled) toast('Ayuno programado: empezará ' + fmtDT(D.cur.nextStartTs)); save(); closeModal(); tab = 'ayuno'; render(); }
     else if (a === 'preset') { const h = +b.dataset.h, u = E.unlocks(D); if (h > u.maxHours) return toast(lockMsg(h, u)); if (!longOk(h)) return; D.plan.days.forEach(d => d.hours = h); save(); render(); toast('Todos los días quedaron en ' + h + ' h.'); }
     else if (a.startsWith('prog')) progAct(a, b);
+    else if (a === 'statR') { statR = b.dataset.r; statSel = null; render(); }
     else if (a === 'statSel') { statSel = statSel === b.dataset.k ? null : b.dataset.k; render(); }
     else if (a === 'statPrev') { statM = { y: new Date(statM.y, statM.m - 1, 1).getFullYear(), m: new Date(statM.y, statM.m - 1, 1).getMonth() }; statSel = null; render(); }
     else if (a === 'statNext') { const x = new Date(statM.y, statM.m + 1, 1); statM = { y: x.getFullYear(), m: x.getMonth() }; statSel = null; render(); }

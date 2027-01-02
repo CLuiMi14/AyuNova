@@ -1,5 +1,5 @@
 /* AyuNova - service worker. Sube el número de VERSION cuando cambies archivos de la app. */
-const VERSION = 'ayunova-v34';
+const VERSION = 'ayunova-v35';
 const SHELL = ['./', 'index.html', 'styles.css', 'medidas.js', 'guardar.js', 'mantenimiento.js','actualizacion.js','luilab-firma.js', 'mant-config.js', 'grafico.js', 'luilab-hora.js', 'engine.js', 'app.js', 'manifest.webmanifest', 'premios.json', 'privacidad.html', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
 
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())); });
